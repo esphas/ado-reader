@@ -57,6 +57,18 @@ class FontUtil {
     return ["ttf", "otf", "woff"].includes(ext.toLowerCase());
   }
 
+  // Chromium rejects fonts that fail the OpenType sanitizer, and such a font
+  // can never be rendered, so never install one in the first place.
+  static async isValidFont(buffer: ArrayBuffer): Promise<boolean> {
+    try {
+      const font = new FontFace("font-validation", buffer);
+      await font.load();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   static isCustomFont(value: string): boolean {
     if (!value || value === "Built-in font") return false;
     if (value.startsWith('"')) return false;
@@ -106,7 +118,9 @@ class FontUtil {
       const file = files.find((f) => f.startsWith(fontKey + "."));
       if (!file) return null;
       const buf: Buffer = fs.readFileSync(path.join(dir, file));
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      const arrayBuffer = new ArrayBuffer(buf.byteLength);
+      new Uint8Array(arrayBuffer).set(buf);
+      return arrayBuffer;
     }
 
     if (ConfigService.getItem("isUseLocal") === "yes") {

@@ -1,19 +1,20 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 import { ConfigService, CommonTool } from "../../assets/lib/kookit-extra-browser.min";
 import { chatStream } from "./common";
 import { createFullTranslation, analyzeBookTitle } from "./selfHosted";
 import { getBuiltinTranslation } from "../plugins/rendererRegistry";
 import DatabaseService from "../storage/databaseService";
 
-jest.mock("../../assets/lib/kookit-extra-browser.min", () => ({
-  ConfigService: { getReaderConfig: jest.fn(), getObjectConfig: jest.fn() },
-  CommonTool: { generateSHA256Hash: jest.fn(async text => "hash:" + text) },
+vi.mock("../../assets/lib/kookit-extra-browser.min", () => ({
+  ConfigService: { getReaderConfig: vi.fn(), getObjectConfig: vi.fn() },
+  CommonTool: { generateSHA256Hash: vi.fn(async text => "hash:" + text) },
 }));
-jest.mock("./common", () => ({ chatStream: jest.fn() }));
-jest.mock("../storage/databaseService", () => ({ __esModule: true, default: { getAllRecords: jest.fn() } }));
-jest.mock("../plugins/rendererRegistry", () => ({ getBuiltinTranslation: jest.fn() }));
-jest.mock("../plugins/records", () => ({ resolveStoredPlugin: async p => p }));
-jest.mock("../plugins/customPlugin", () => ({ isCustomRendererPlugin: () => false }));
-jest.mock("../../i18n", () => ({ t: key => key }));
+vi.mock("./common", () => ({ chatStream: vi.fn() }));
+vi.mock("../storage/databaseService", () => ({ __esModule: true, default: { getAllRecords: vi.fn() } }));
+vi.mock("../plugins/rendererRegistry", () => ({ getBuiltinTranslation: vi.fn() }));
+vi.mock("../plugins/records", () => ({ resolveStoredPlugin: async p => p }));
+vi.mock("../plugins/customPlugin", () => ({ isCustomRendererPlugin: () => false }));
+vi.mock("../../i18n", () => ({ default: { t: key => key } }));
 let prefs;
 beforeEach(() => {
   prefs = new Map();
@@ -34,7 +35,7 @@ test("plugin translation resolves language codes and separates caches by configu
   prefs.set("transService", "libre-translate-plugin");
   const plugin = { key: "libre-translate-plugin", type: "translation", autoValue: "auto", config: { url: "http://one" }, langList: { zh: "Chinese" } };
   DatabaseService.getAllRecords.mockResolvedValue([plugin]);
-  const translate = jest.fn(async text => "translated:" + text);
+  const translate = vi.fn(async text => "translated:" + text);
   getBuiltinTranslation.mockReturnValue(translate);
   const first = await createFullTranslation("Chinese");
   expect(await first.translate(["a", "b"])).toEqual(["translated:a", "translated:b"]);

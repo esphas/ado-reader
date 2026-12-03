@@ -2,7 +2,6 @@ import { Howl } from "howler";
 import PluginModel from "../../models/Plugin";
 import { getAllVoices, getFormatFromAudioPath } from "../common";
 
-import { isElectron } from "react-device-detect";
 import { TextRule } from "../common";
 
 const escapeRegExp = (pattern: string) =>
@@ -60,7 +59,7 @@ class TTSUtil {
       startIndex + targetCacheCount,
       audioNodeList.length
     );
-    for (let index = startIndex; index < maxCacheIndex; index++) {
+    for (let index = startIndex;index < maxCacheIndex;index++) {
       if (this.isPaused) {
         break;
       }
@@ -117,16 +116,13 @@ class TTSUtil {
       this.isPaused = true;
       this.pausedMidSentence = false;
       setTimeout(() => {
-        this.clearAudioPaths();
+        // Preserve disk caches across playback sessions.
         this.audioPaths = [];
         this.processingIndexes.clear();
       }, 1000);
     }
   }
-  static async clearAudioPaths() {
-    if (!isElectron) return;
-    window.electronAPI.invoke("clear-tts");
-  }
+
   static getAudioPaths() {
     return this.audioPaths;
   }

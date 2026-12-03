@@ -1,4 +1,2 @@
-
-import React from "react";
-import { Redirect } from "react-router-dom";
-export default function HomeRedirect() { return <Redirect to="/manager/home" />; }
+import { Navigate } from "react-router-dom";
+export default function HomeRedirect() { return <Navigate to="/manager/home" replace />; }

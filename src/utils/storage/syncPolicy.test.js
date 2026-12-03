@@ -1,9 +1,10 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import { driveList } from "../../constants/driveList";
 import { canUseDataSource, isIndependentDrive } from "./dataSourcePolicy";
 import { useDirectSyncForIndependentDrive } from "./syncPolicy";
-jest.mock("../../assets/lib/kookit-extra-browser.min", () => ({ ConfigService: {
-  getItem: jest.fn(), getReaderConfig: jest.fn(), setReaderConfig: jest.fn(),
+vi.mock("../../assets/lib/kookit-extra-browser.min", () => ({ ConfigService: {
+  getItem: vi.fn(), getReaderConfig: vi.fn(), setReaderConfig: vi.fn(),
 } }));
 
 test.each(["folder", "icloud", "webdav", "s3compatible", "docker", "ftp", "sftp", "mega"])(

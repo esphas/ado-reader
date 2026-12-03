@@ -2,6 +2,8 @@
 const BG_SOLID_SELECTORS = [
   ".delete-digest-button",
   ".add-dialog-confirm",
+  ".add-collection-dialog-confirm",
+  ".collection-dialog-confirm",
   ".backup-page-backup-selector",
   ".delete-dialog-confirm",
   ".book-item-config",
@@ -52,7 +54,6 @@ const BG_HOVER_SELECTORS = [
   ".side-menu-hover-container",
   ".setting-dialog-location-title",
   ".header-search-text:hover",
-  ".reader-setting-icon-container:hover",
   ".setting-icon-container:hover",
   ".animation-mask",
   ".animation-mask-local",
@@ -66,6 +67,8 @@ const BORDER_SELECTORS = [
   ".nav-search-list-item",
   ".sort-dialog-seperator",
 ];
+
+const BORDER_TOP_SELECTORS = [".background-loading-spinner"];
 
 const STYLE_ELEMENT_ID = "dynamic-theme-color";
 
@@ -115,6 +118,7 @@ export function generateThemeCSS(color: string): string {
     `${BG_010_SELECTORS.join(",\n")} {\n  background-color: rgba(${r}, ${g}, ${b}, 0.1) !important;\n}`,
     `${BG_HOVER_SELECTORS.join(",\n")} {\n  background-color: rgba(${r}, ${g}, ${b}, 0.035) !important;\n}`,
     `${BORDER_SELECTORS.join(",\n")} {\n  border-bottom: 1px solid rgba(${r}, ${g}, ${b}, 0.1) !important;\n}`,
+    `${BORDER_TOP_SELECTORS.join(",\n")} {\n  border-top-color: rgba(${r}, ${g}, ${b}, 1) !important;\n}`,
   ].join("\n\n");
 }
 

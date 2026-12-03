@@ -1,8 +1,7 @@
-import type {
-  BuiltinPluginDefinition,
-  BuiltinPluginMarketItem,
-  BuiltinPluginType,
-} from "./types";
+import type { BuiltinPluginDefinition, BuiltinPluginMarketItem } from "./types";
+
+export const NATURAL_VOICE_SAPI_ADAPTER_PLUGIN_KEY =
+  "natural-voice-sapi-adapter-voice-plugin";
 
 const builtinPluginCatalog: BuiltinPluginDefinition[] = [
   {
@@ -6000,6 +5999,33 @@ const builtinPluginCatalog: BuiltinPluginDefinition[] = [
     websiteUrl: "https://open.bigmodel.cn/",
   },
   {
+    key: "deepseek-tts-voice-plugin",
+    type: "voice",
+    displayName: "DeepSeek TTS",
+    icon: "speaker",
+    version: "1.0.0",
+    autoValue: "",
+    defaultConfig: {
+      apiKey: "",
+    },
+    langList: {},
+    voiceList: [],
+    name: {
+      en: "DeepSeek TTS (API Key)",
+      zhCN: "DeepSeek TTS (API Key)",
+    },
+    feature: {
+      en: "Use DeepSeek official TTS API and API Key",
+      zhCN: "使用 DeepSeek 的官方 TTS 接口和 API Key",
+    },
+    configuration: {
+      en: "Set your apiKey (DeepSeek API Key) in config",
+      zhCN: "修改 config 中的 apiKey 为自己的 DeepSeek API Key",
+    },
+    websiteName: "DeepSeek TTS API",
+    websiteUrl: "https://api-docs.deepseek.com/zh-cn/guides/tts/",
+  },
+  {
     key: "elevenlabs-tts-voice-plugin",
     type: "voice",
     displayName: "ElevenLabs TTS",
@@ -6331,6 +6357,559 @@ const builtinPluginCatalog: BuiltinPluginDefinition[] = [
       "coqui-ai/TTS: 🐸💬 - a deep learning toolkit for Text-to-Speech, battle-tested in research and production (github.com)",
     websiteUrl: "https://github.com/coqui-ai/TTS",
   },
+  {
+    key: NATURAL_VOICE_SAPI_ADAPTER_PLUGIN_KEY,
+    type: "voice",
+    displayName: "NaturalVoiceSAPIAdapter",
+    icon: "speaker",
+    version: "1.0.0",
+    autoValue: "",
+    defaultConfig: {},
+    langList: {},
+    voiceList: [],
+    platforms: ["win32"],
+    name: {
+      en: "NaturalVoiceSAPIAdapter",
+      zhCN: "NaturalVoiceSAPIAdapter",
+    },
+    feature: {
+      en: "Read aloud with Windows SAPI 5 voices, including the Windows 11 natural voices exposed by NaturalVoiceSAPIAdapter.",
+      zhCN: "使用 Windows SAPI 5 音色朗读，包括由 NaturalVoiceSAPIAdapter 暴露的 Windows 11 讲述人自然语音。",
+    },
+    configuration: {
+      en: "1) Windows 11: Settings > Accessibility > Narrator > Add natural voices, download the voices you need. 2) Install NaturalVoiceSAPIAdapter (x64 + x86 recommended) and reopen its Installer to apply settings. 3) Install this plugin and pick a voice in the read-aloud panel. Without the adapter only classic SAPI 5 voices are listed. Keep the adapter folder in place, or its voices disappear.",
+      zhCN: "1）Windows 11：设置 → 辅助功能 → 讲述人 → 添加自然语音，先下载所需语音；2）安装 NaturalVoiceSAPIAdapter（建议同时安装 x64 和 x86 组件），更换语音后重新打开其安装器应用设置；3）安装本插件，在听书面板选择音色。未安装适配器时只会列出经典 SAPI 5 音色。请不要移动或删除适配器目录，否则音色会消失。",
+    },
+    websiteName: "NaturalVoiceSAPIAdapter - GitHub",
+    websiteUrl: "https://github.com/gexgd0419/NaturalVoiceSAPIAdapter",
+  },
+  {
+    key: "openai-compatible-ocr-plugin",
+    type: "ocr",
+    displayName: "OpenAI Compatible OCR (SiliconFlow)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      apiKey: "[Your API Key]",
+      baseUrl: "https://api.siliconflow.cn/v1",
+      model: "Qwen/Qwen2.5-VL-72B-Instruct",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "OpenAI Compatible OCR (SiliconFlow)",
+      zhCN: "OpenAI 兼容 OCR（硅基流动）",
+    },
+    feature: {
+      en: "OpenAI compatible chat completions OCR API",
+      zhCN: "OpenAI 兼容 Chat Completions OCR 接口",
+    },
+    configuration: {
+      en: "Fill in API Key, base URL and model",
+      zhCN: "填写 API Key、base URL 和 model",
+    },
+    websiteName: "SiliconFlow Chat Completions API",
+    websiteUrl:
+      "https://api-docs.siliconflow.cn/docs/api/chat-completions-post",
+  },
+  {
+    key: "deepseek-ocr-plugin",
+    type: "ocr",
+    displayName: "DeepSeek OCR",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      apiKey: "",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "DeepSeek OCR (API Key)",
+      zhCN: "DeepSeek OCR (API Key)",
+    },
+    feature: {
+      en: "Use DeepSeek official OCR API and API Key",
+      zhCN: "使用 DeepSeek 的官方 OCR 接口和 API Key",
+    },
+    configuration: {
+      en: "Set your apiKey (DeepSeek API Key) in config",
+      zhCN: "修改 config 中的 apiKey 为自己的 DeepSeek API Key",
+    },
+    websiteName: "DeepSeek OCR API",
+    websiteUrl: "https://api-docs.deepseek.com/zh-cn/guides/ocr/",
+  },
+  {
+    key: "ocrspace-plugin",
+    type: "ocr",
+    displayName: "OCR.space",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "eng",
+    defaultConfig: {
+      apiKey: "helloworld",
+      ocrEngine: "2",
+    },
+    langList: {
+      auto: "Automatic",
+      eng: "English",
+      chs: "Chinese (Simplified)",
+      cht: "Chinese (Traditional)",
+      jpn: "Japanese",
+      kor: "Korean",
+      fre: "French",
+      ger: "German",
+      spa: "Spanish",
+      ita: "Italian",
+      por: "Portuguese",
+      rus: "Russian",
+    },
+    voiceList: [],
+    name: {
+      en: "OCR.space",
+      zhCN: "OCR.space",
+    },
+    feature: {
+      en: "OCR.space free OCR API",
+      zhCN: "OCR.space 免费 OCR 接口",
+    },
+    configuration: {
+      en: "Fill in API Key (helloworld for testing) and OCR engine",
+      zhCN: "填写 API Key（测试可用 helloworld）和 OCR engine",
+    },
+    websiteName: "OCR.space Free OCR API",
+    websiteUrl: "https://ocr.space/ocrapi",
+  },
+  {
+    key: "baidu-ocr-general-plugin",
+    type: "ocr",
+    displayName: "Baidu OCR (Standard)",
+    icon: "baidu",
+    version: "1.0.0",
+    autoValue: "CHN_ENG",
+    defaultConfig: {
+      apiKey: "[Your API Key]",
+      secretKey: "[Your Secret Key]",
+    },
+    langList: {
+      CHN_ENG: "Chinese & English",
+      ENG: "English",
+      JAP: "Japanese",
+      KOR: "Korean",
+      FRE: "French",
+      GER: "German",
+      SPA: "Spanish",
+      POR: "Portuguese",
+      ITA: "Italian",
+      RUS: "Russian",
+    },
+    voiceList: [],
+    name: {
+      en: "Baidu OCR (Standard)",
+      zhCN: "百度通用文字识别（标准版）",
+    },
+    feature: {
+      en: "Baidu general OCR API",
+      zhCN: "百度通用文字识别接口",
+    },
+    configuration: {
+      en: "Fill in the API Key and Secret Key of your Baidu OCR application",
+      zhCN: "填写百度 OCR 应用的 API Key 和 Secret Key",
+    },
+    websiteName: "百度通用文字识别（标准版）",
+    websiteUrl: "https://ai.baidu.com/ai-doc/OCR/zk3h7xz52",
+  },
+  {
+    key: "baidu-ocr-accurate-plugin",
+    type: "ocr",
+    displayName: "Baidu OCR (Accurate)",
+    icon: "baidu",
+    version: "1.0.0",
+    autoValue: "CHN_ENG",
+    defaultConfig: {
+      apiKey: "[Your API Key]",
+      secretKey: "[Your Secret Key]",
+    },
+    langList: {
+      CHN_ENG: "Chinese & English",
+      ENG: "English",
+      JAP: "Japanese",
+      KOR: "Korean",
+      FRE: "French",
+      GER: "German",
+      SPA: "Spanish",
+      POR: "Portuguese",
+      ITA: "Italian",
+      RUS: "Russian",
+    },
+    voiceList: [],
+    name: {
+      en: "Baidu OCR (Accurate)",
+      zhCN: "百度通用文字识别（高精度版）",
+    },
+    feature: {
+      en: "Baidu high precision OCR API",
+      zhCN: "百度高精度文字识别接口",
+    },
+    configuration: {
+      en: "Fill in the API Key and Secret Key of your Baidu OCR application",
+      zhCN: "填写百度 OCR 应用的 API Key 和 Secret Key",
+    },
+    websiteName: "百度通用文字识别（高精度版）",
+    websiteUrl: "https://ai.baidu.com/ai-doc/OCR/1k3h7y3db",
+  },
+  {
+    key: "tencent-ocr-general-plugin",
+    type: "ocr",
+    displayName: "Tencent Cloud OCR (General)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      secretId: "[Your Secret ID]",
+      secretKey: "[Your Secret Key]",
+      region: "ap-beijing",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Tencent Cloud OCR (General)",
+      zhCN: "腾讯云通用文字识别",
+    },
+    feature: {
+      en: "Tencent Cloud general text recognition API",
+      zhCN: "腾讯云通用文字识别接口",
+    },
+    configuration: {
+      en: "Fill in SecretId, SecretKey and region of your Tencent Cloud account",
+      zhCN: "填写腾讯云账号的 SecretId、SecretKey 和 region",
+    },
+    websiteName: "腾讯云通用文字识别",
+    websiteUrl: "https://cloud.tencent.com/document/api/866/33526",
+  },
+  {
+    key: "tencent-ocr-accurate-plugin",
+    type: "ocr",
+    displayName: "Tencent Cloud OCR (Accurate)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      secretId: "[Your Secret ID]",
+      secretKey: "[Your Secret Key]",
+      region: "ap-beijing",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Tencent Cloud OCR (Accurate)",
+      zhCN: "腾讯云通用文字识别（高精度版）",
+    },
+    feature: {
+      en: "Tencent Cloud high precision text recognition API",
+      zhCN: "腾讯云高精度文字识别接口",
+    },
+    configuration: {
+      en: "Fill in SecretId, SecretKey and region of your Tencent Cloud account",
+      zhCN: "填写腾讯云账号的 SecretId、SecretKey 和 region",
+    },
+    websiteName: "腾讯云通用文字识别（高精度版）",
+    websiteUrl: "https://cloud.tencent.com/document/api/866/34937",
+  },
+  {
+    key: "aliyun-ocr-alltext-plugin",
+    type: "ocr",
+    displayName: "Aliyun OCR (Unified)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      accessKeyId: "[Your Access Key ID]",
+      accessKeySecret: "[Your Access Key Secret]",
+      endpoint: "https://ocr-api.cn-hangzhou.aliyuncs.com/",
+      ocrType: "General",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Aliyun OCR (Unified)",
+      zhCN: "阿里云统一识别",
+    },
+    feature: {
+      en: "Aliyun OCR RecognizeAllText API",
+      zhCN: "阿里云 RecognizeAllText 统一识别接口",
+    },
+    configuration: {
+      en: "Fill in AccessKeyId and AccessKeySecret; ocrType defaults to General",
+      zhCN: "填写 AccessKeyId 和 AccessKeySecret，ocrType 默认 General",
+    },
+    websiteName: "阿里云统一识别",
+    websiteUrl:
+      "https://help.aliyun.com/zh/ocr/developer-reference/api-ocr-api-2021-07-07-recognizealltext",
+  },
+  {
+    key: "aliyun-ocr-general-plugin",
+    type: "ocr",
+    displayName: "Aliyun OCR (General)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      accessKeyId: "[Your Access Key ID]",
+      accessKeySecret: "[Your Access Key Secret]",
+      endpoint: "https://ocr-api.cn-hangzhou.aliyuncs.com/",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Aliyun OCR (General)",
+      zhCN: "阿里云通用文字识别",
+    },
+    feature: {
+      en: "Aliyun OCR RecognizeGeneral API",
+      zhCN: "阿里云 RecognizeGeneral 通用文字识别接口",
+    },
+    configuration: {
+      en: "Fill in AccessKeyId and AccessKeySecret",
+      zhCN: "填写 AccessKeyId 和 AccessKeySecret",
+    },
+    websiteName: "阿里云通用文字识别",
+    websiteUrl:
+      "https://help.aliyun.com/zh/ocr/developer-reference/api-ocr-api-2021-07-07-recognizegeneral",
+  },
+  {
+    key: "aliyun-ocr-advanced-plugin",
+    type: "ocr",
+    displayName: "Aliyun OCR (Advanced)",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      accessKeyId: "[Your Access Key ID]",
+      accessKeySecret: "[Your Access Key Secret]",
+      endpoint: "https://ocr-api.cn-hangzhou.aliyuncs.com/",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Aliyun OCR (Advanced)",
+      zhCN: "阿里云全文识别高精版",
+    },
+    feature: {
+      en: "Aliyun OCR RecognizeAdvanced API",
+      zhCN: "阿里云 RecognizeAdvanced 高精度识别接口",
+    },
+    configuration: {
+      en: "Fill in AccessKeyId and AccessKeySecret",
+      zhCN: "填写 AccessKeyId 和 AccessKeySecret",
+    },
+    websiteName: "阿里云全文识别高精版",
+    websiteUrl:
+      "https://help.aliyun.com/zh/ocr/developer-reference/api-ocr-api-2021-07-07-recognizeadvanced",
+  },
+  {
+    key: "aliyun-qwen-ocr-plugin",
+    type: "ocr",
+    displayName: "Qwen OCR",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      apiKey: "[Your DashScope API Key]",
+      model: "qwen-vl-ocr",
+      baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Qwen OCR",
+      zhCN: "阿里云文字提取（Qwen-OCR）",
+    },
+    feature: {
+      en: "Alibaba Cloud DashScope Qwen OCR model",
+      zhCN: "阿里云百炼 Qwen-OCR 文字提取模型",
+    },
+    configuration: {
+      en: "Fill in your DashScope API Key; model defaults to qwen-vl-ocr",
+      zhCN: "填写百炼 DashScope API Key，model 默认 qwen-vl-ocr",
+    },
+    websiteName: "Qwen-VL-OCR - 阿里云百炼",
+    websiteUrl: "https://help.aliyun.com/zh/model-studio/qwen-vl-ocr",
+  },
+  {
+    key: "amazon-textract-plugin",
+    type: "ocr",
+    displayName: "Amazon Textract",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      accessKeyId: "[Your Access Key ID]",
+      secretAccessKey: "[Your Secret Access Key]",
+      region: "us-east-1",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Amazon Textract",
+      zhCN: "Amazon Textract",
+    },
+    feature: {
+      en: "Amazon Textract DetectDocumentText API",
+      zhCN: "Amazon Textract 文档文字检测接口",
+    },
+    configuration: {
+      en: "Fill in AccessKeyId, SecretAccessKey and region",
+      zhCN: "填写 AccessKeyId、SecretAccessKey 和 region",
+    },
+    websiteName: "Amazon Textract API Reference",
+    websiteUrl:
+      "https://docs.aws.amazon.com/textract/latest/APIReference/Welcome.html",
+  },
+  {
+    key: "google-cloud-vision-plugin",
+    type: "ocr",
+    displayName: "Google Cloud Vision",
+    icon: "google",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      apiKey: "[Your API Key]",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Google Cloud Vision",
+      zhCN: "Google Cloud Vision",
+    },
+    feature: {
+      en: "Google Cloud Vision text detection API",
+      zhCN: "Google Cloud Vision 文字检测接口",
+    },
+    configuration: {
+      en: "Enable Cloud Vision API and fill in the API Key",
+      zhCN: "启用 Cloud Vision API 并填写 API Key",
+    },
+    websiteName: "Google Cloud Vision API",
+    websiteUrl: "https://docs.cloud.google.com/vision/docs/reference/rest",
+  },
+  {
+    key: "google-document-ai-plugin",
+    type: "ocr",
+    displayName: "Google Document AI",
+    icon: "google",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      accessToken: "[Your OAuth Access Token]",
+      projectId: "[Your Project ID]",
+      location: "us",
+      processorId: "[Your Processor ID]",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Google Document AI",
+      zhCN: "Google Document AI",
+    },
+    feature: {
+      en: "Google Document AI enterprise document OCR",
+      zhCN: "Google Document AI 企业级文档 OCR",
+    },
+    configuration: {
+      en: "Fill in OAuth access token, project ID, location and processor ID",
+      zhCN: "填写 OAuth access token、project ID、location 和 processor ID",
+    },
+    websiteName: "Google Document AI - Enterprise Document OCR",
+    websiteUrl:
+      "https://docs.cloud.google.com/document-ai/docs/enterprise-document-ocr?hl=zh-cn",
+  },
+  {
+    key: "azure-document-intelligence-plugin",
+    type: "ocr",
+    displayName: "Azure Document Intelligence",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "auto",
+    defaultConfig: {
+      endpoint: "[Your Endpoint, e.g. https://xxx.cognitiveservices.azure.com]",
+      apiKey: "[Your API Key]",
+      modelId: "prebuilt-read",
+    },
+    langList: {
+      auto: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Azure Document Intelligence",
+      zhCN: "Azure 文档智能",
+    },
+    feature: {
+      en: "Azure Document Intelligence prebuilt-read model",
+      zhCN: "Azure 文档智能 prebuilt-read 模型",
+    },
+    configuration: {
+      en: "Fill in endpoint and API key; modelId defaults to prebuilt-read",
+      zhCN: "填写 endpoint 和 API key，modelId 默认 prebuilt-read",
+    },
+    websiteName: "Azure Document Intelligence - Read model",
+    websiteUrl:
+      "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/read?view=doc-intel-4.0.0&tabs=sample-code",
+  },
+  {
+    key: "azure-computer-vision-ocr-plugin",
+    type: "ocr",
+    displayName: "Azure OCR for Images",
+    icon: "ocr",
+    version: "1.0.0",
+    autoValue: "unk",
+    defaultConfig: {
+      endpoint: "[Your Endpoint, e.g. https://xxx.cognitiveservices.azure.com]",
+      apiKey: "[Your API Key]",
+    },
+    langList: {
+      unk: "Automatic",
+    },
+    voiceList: [],
+    name: {
+      en: "Azure OCR for Images",
+      zhCN: "Azure 图像 OCR",
+    },
+    feature: {
+      en: "Azure Vision OCR for images",
+      zhCN: "Azure Vision 图像 OCR 接口",
+    },
+    configuration: {
+      en: "Fill in endpoint and API key",
+      zhCN: "填写 endpoint 和 API key",
+    },
+    websiteName: "Azure Vision - OCR",
+    websiteUrl:
+      "https://learn.microsoft.com/en-us/azure/ai-services/computer-vision/concept-ocr",
+  },
 ];
 
 const chineseOnlyPluginKeys = new Set([
@@ -6358,29 +6937,48 @@ const chineseOnlyPluginKeys = new Set([
   "qwen-tts-voice-plugin",
   "zhipu-tts-voice-plugin",
   "volcengine-tts-voice-plugin",
+  "baidu-ocr-general-plugin",
+  "baidu-ocr-accurate-plugin",
+  "tencent-ocr-general-plugin",
+  "tencent-ocr-accurate-plugin",
+  "aliyun-ocr-alltext-plugin",
+  "aliyun-ocr-general-plugin",
+  "aliyun-ocr-advanced-plugin",
+  "aliyun-qwen-ocr-plugin",
 ]);
 
 const definitionsByKey = new Map(
   builtinPluginCatalog.map((definition) => [definition.key, definition])
 );
 
-export const getBuiltinPluginCatalog = () => builtinPluginCatalog;
-
 export const getBuiltinPluginDefinition = (key: string) =>
   definitionsByKey.get(key);
 
+export const getBuiltinPluginLocalizedName = (
+  key: string,
+  language: string
+): string | undefined => {
+  const definition = definitionsByKey.get(key);
+  if (!definition) return undefined;
+  return language.startsWith("zh") ? definition.name.zhCN : definition.name.en;
+};
+
 export const isBuiltinPluginKey = (key: string) => definitionsByKey.has(key);
 
-export const isBuiltinPluginType = (key: string, type: BuiltinPluginType) =>
-  definitionsByKey.get(key)?.type === type;
-
 export const getBuiltinPluginMarket = (
-  language: string
+  language: string,
+  platform?: string
 ): BuiltinPluginMarketItem[] => {
   const useChinese = language.startsWith("zh");
   return builtinPluginCatalog
     .filter(
       (definition) => useChinese || !chineseOnlyPluginKeys.has(definition.key)
+    )
+    .filter(
+      (definition) =>
+        !platform ||
+        !definition.platforms ||
+        definition.platforms.includes(platform)
     )
     .map((definition) => ({
       name: useChinese ? definition.name.zhCN : definition.name.en,

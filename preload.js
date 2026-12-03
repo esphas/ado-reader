@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 const INVOKE_CHANNELS = new Set([
 
@@ -8,6 +8,8 @@ const INVOKE_CHANNELS = new Set([
   "open-book",
   "generate-tts",
   "get-tts-voices",
+  "get-cached-tts",
+  "save-tts-audio",
   "cloud-upload",
   "cloud-download",
   "cloud-progress",
@@ -21,6 +23,8 @@ const INVOKE_CHANNELS = new Set([
   "cloud-exist",
   "cloud-close",
   "clear-tts",
+  "clear-temp-cache",
+  "get-cache-size",
   "select-path",
   "select-file",
   "select-import-file",
@@ -48,11 +52,17 @@ const INVOKE_CHANNELS = new Set([
   "open-explorer-folder",
   "get-debug-logs",
   "hide-reader",
+  "reader-window-minimize",
+  "reader-window-toggle-maximize",
+  "reader-window-get-state",
+  "reader-window-close",
   "open-console",
   "reload-reader",
   "reload-main",
 
   "clear-all-data",
+  "consume-pending-open-files",
+  "has-external-open-request",
   "new-tab",
   "reload-tab",
   "adjust-tab-size",
@@ -66,9 +76,14 @@ const INVOKE_CHANNELS = new Set([
   "switch-moyu",
   "set-native-theme-source",
   "system-ocr",
+  "capture-reader-page",
   "file-command",
   "open-external",
   "dict-lookup",
+  "dict-migrate",
+  "dict-import",
+  "dict-import-buffer",
+  "dict-remove",
   "partial-md5",
   "crypto-file-md5",
   "backup-path",
@@ -78,14 +93,16 @@ const INVOKE_CHANNELS = new Set([
   "list-zip-file",
   "unzip-file",
 ]);
-const SEND_CHANNELS = new Set(["reader-close-ready", "tab-close-ready"]);
+const SEND_CHANNELS = new Set([
+  "reader-close-ready",
+  "tab-close-ready",
+  "reader-mouse-watch",
+]);
 const SEND_SYNC_CHANNELS = new Set([
   "storage-location",
   "url-window-status",
   "get-dirname",
   "system-color",
-  "get-file-data",
-  "check-file-data",
   "user-data",
   "file-command-sync",
   "clipboard-read-text-sync",
@@ -94,9 +111,12 @@ const EVENT_CHANNELS = new Set([
   "oauth-callback",
   "before-reader-close",
   "before-tab-close",
+  "reader-window-state",
+  "reader-mouse-leave",
   "reading-finished",
 
   "import-url-from-link",
+  "open-file-request",
   "open-book-from-link",
   "open-note-from-link",
   "picker-finished",
@@ -266,6 +286,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   on: (channel, listener) => listen(channel, listener),
   once: (channel, listener) => listen(channel, listener, true),
   removeListener,
+  // Electron 32+ 移除了 File.path，拖拽导入需经此取回真实磁盘路径
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   fs: file,
   path: pathApi,
   os: {

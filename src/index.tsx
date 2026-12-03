@@ -1,12 +1,11 @@
-
+import { handleClearToken } from "./utils/request/common";
+import { migrateRemovedServices } from "./utils/storage/serviceMigration";
 import React from "react";
-import ReactDOM from "react-dom";
+import { createRoot } from "react-dom/client";
 import "./assets/styles/reset.css";
 import "./assets/styles/global.css";
 import "./assets/styles/style.css";
-import { Provider } from "react-redux";
 import "./i18n";
-import store from "./store";
 import Router from "./router/index";
 import StyleUtil from "./utils/reader/styleUtil";
 import {
@@ -15,21 +14,15 @@ import {
   applyCustomSystemCSS,
   applyAppBackgroundImage,
 } from "./utils/reader/launchUtil";
-import { migrateConfig } from "./utils/common";
-import { migrateRemovedServices } from "./utils/storage/serviceMigration";
-import { handleClearToken } from "./utils/request/common";
-void handleClearToken().catch(console.error);
+import { initExternalLinkGuard, migrateConfig } from "./utils/common";
 initTheme();
 initSystemFont();
 migrateConfig();
 migrateRemovedServices();
+void handleClearToken().catch(console.error);
+initExternalLinkGuard();
 applyCustomSystemCSS();
 applyAppBackgroundImage();
 const container = document.getElementById("root")!;
-ReactDOM.render(
-  <Provider store={store}>
-    <Router />
-  </Provider>,
-  container
-);
+createRoot(container).render(<Router />);
 StyleUtil.applyTheme();

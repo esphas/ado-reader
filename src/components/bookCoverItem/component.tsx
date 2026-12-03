@@ -1,11 +1,9 @@
 import React from "react";
 import "./bookCoverItem.css";
-import { BookCoverProps } from "./interface";
 import ActionDialog from "../dialogs/actionDialog";
-import { withRouter } from "react-router-dom";
 import EmptyCover from "../emptyCover";
+import BookCoverFrame from "../bookCoverFrame";
 import { Trans } from "react-i18next";
-import toast from "react-hot-toast";
 import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import { useBookItem } from "../bookItem/useBookItem";
 import { getFileNameWithoutExtension } from "../../utils/common";
@@ -14,10 +12,38 @@ import {
   estimateMenuHeight,
   CONTEXT_MENU_WIDTH,
 } from "../../utils/common";
+import { useAppStore } from "../../store/useAppStore";
+
+import BookModel from "../../models/Book";
+
+export interface BookCoverProps {
+  book: BookModel;
+  isSelected?: boolean;
+  allBooks?: BookModel[];
+  bookIndex?: number;
+}
 
 declare var window: any;
 
 const BookCoverItem: React.FC<BookCoverProps> = (props) => {
+  const isOpenActionDialog = useAppStore((s) => s.book.isOpenActionDialog);
+  const isCollapsed = useAppStore((s) => s.sidebar.isCollapsed);
+  const currentBook = useAppStore((s) => s.book.currentBook);
+  const isSelectBook = useAppStore((s) => s.manager.isSelectBook);
+  const selectedBooks = useAppStore((s) => s.manager.selectedBooks);
+  const refreshBookKey = useAppStore((s) => s.manager.refreshBookKey);
+  const handleReadingBook = useAppStore((s) => s.handleReadingBook);
+  const handleActionDialog = useAppStore((s) => s.handleActionDialog);
+  const handleRefreshBookCover = useAppStore((s) => s.handleRefreshBookCover);
+  const handleSelectBook = useAppStore((s) => s.handleSelectBook);
+  const handleSelectedBooks = useAppStore((s) => s.handleSelectedBooks);
+  const handleFetchBooks = useAppStore((s) => s.handleFetchBooks);
+  const handleCollectionDialogBooks = useAppStore(
+    (s) => s.handleCollectionDialogBooks
+  );
+  const handleAddCollectionDialog = useAppStore(
+    (s) => s.handleAddCollectionDialog
+  );
   const {
     left,
     setLeft,
@@ -30,20 +56,36 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
     cover,
     isCoverExist,
     isBookOffline,
+    isDropTarget,
     handleJump,
     handleSelectIconClick,
     handleBookDragStart,
+    handleBookDropDragOver,
+    handleBookDropDragEnter,
+    handleBookDropDragLeave,
+    handleBookBookDrop,
     getPercentage,
     isFavoriteBook,
     isTopBook,
-    setIsFavorite,
-  } = useBookItem(props);
+  } = useBookItem({
+    ...props,
+    refreshBookKey,
+    isSelectBook,
+    selectedBooks,
+    handleRefreshBookCover,
+    handleReadingBook,
+    handleSelectBook,
+    handleSelectedBooks,
+    handleFetchBooks,
+    handleCollectionDialogBooks,
+    handleAddCollectionDialog,
+  });
 
   const handleMoreAction = (event: any) => {
     event.preventDefault();
     const e = event || window.event;
     let x = e.clientX;
-    if (x > document.body.clientWidth - 300 && !props.isCollapsed) {
+    if (x > document.body.clientWidth - 300 && !isCollapsed) {
       x = x - 180;
     }
     const pos = clampMenuPosition(
@@ -52,12 +94,12 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
         ? e.clientY
         : e.clientY - 200,
       CONTEXT_MENU_WIDTH,
-      estimateMenuHeight(9)
+      estimateMenuHeight(10)
     );
     setLeft(pos.left);
     setTop(pos.top);
-    props.handleActionDialog(true);
-    props.handleReadingBook(props.book);
+    handleActionDialog(true);
+    handleReadingBook(props.book);
   };
 
   const percentage = getPercentage();
@@ -72,16 +114,29 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
     : "";
 
   const actionProps = { left, top };
+  const dropHandlers = {
+    onDragOver: handleBookDropDragOver,
+    onDragEnter: handleBookDropDragEnter,
+    onDragLeave: handleBookDropDragLeave,
+    onDrop: handleBookBookDrop,
+  };
+  const isEmptyCover =
+    !isCoverExist ||
+    (props.book.format === "PDF" &&
+      ConfigService.getReaderConfig("isDisablePDFCover") === "yes");
 
   return (
     <>
       <div
-        className="book-list-cover-item"
+        className={
+          "book-list-cover-item" + (isDropTarget ? " book-drop-target" : "")
+        }
         draggable
         onDragStart={handleBookDragStart}
         onContextMenu={(event) => {
           handleMoreAction(event);
         }}
+        {...dropHandlers}
       >
         <div className="book-cover-item-header">
           <div className="reading-progress-icon">
@@ -131,24 +186,22 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
           style={
             ConfigService.getReaderConfig("isDisableCrop") === "yes"
               ? {
-                  height: "195px",
+                  height: isEmptyCover ? "171px" : "195px",
                   alignItems: "flex-start",
                   background: "rgba(255, 255,255, 0)",
                   boxShadow: "0px 0px 5px rgba(0, 0, 0, 0)",
                 }
               : {
-                  height: "170px",
+                  height: isEmptyCover ? "171px" : "170px",
                   alignItems: "center",
                   overflow: "hidden",
                 }
           }
         >
-          {!isCoverExist ||
-          (props.book.format === "PDF" &&
-            ConfigService.getReaderConfig("isDisablePDFCover") === "yes") ? (
+          {isEmptyCover ? (
             <div
               className="book-item-image"
-              style={{ width: "120px", height: "170px" }}
+              style={{ width: "120px", height: "171px" }}
             >
               <EmptyCover
                 {...{
@@ -160,35 +213,45 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
                           props.book.name
                         )
                       : props.book.name,
+                  author: props.book.author,
                   scale: 1.14,
                 }}
               />
             </div>
           ) : (
-            <img
-              src={cover}
-              alt=""
-              draggable={false}
+            <BookCoverFrame
               style={
                 direction === "horizontal" ||
                 ConfigService.getReaderConfig("isDisableCrop") === "yes"
                   ? { width: "100%" }
-                  : { height: "100%" }
+                  : { alignSelf: "stretch" }
               }
-              className="book-item-image"
-              onLoad={(res: any) => {
-                if (
-                  res.target.naturalHeight / res.target.naturalWidth >
-                  170 / 120
-                ) {
-                  setDirection("horizontal");
-                } else {
-                  setDirection("vertical");
+            >
+              <img
+                src={cover}
+                alt=""
+                draggable={false}
+                style={
+                  direction === "horizontal" ||
+                  ConfigService.getReaderConfig("isDisableCrop") === "yes"
+                    ? { width: "100%" }
+                    : { height: "100%" }
                 }
-              }}
-            />
+                className="book-item-image"
+                onLoad={(res: any) => {
+                  if (
+                    res.target.naturalHeight / res.target.naturalWidth >
+                    170 / 120
+                  ) {
+                    setDirection("horizontal");
+                  } else {
+                    setDirection("vertical");
+                  }
+                }}
+              />
+            </BookCoverFrame>
           )}
-          {props.isSelectBook || isHover ? (
+          {isSelectBook || isHover ? (
             <span
               className="icon-message book-selected-icon"
               onMouseEnter={() => {
@@ -240,11 +303,11 @@ const BookCoverItem: React.FC<BookCoverProps> = (props) => {
           </div>
         </div>
       </div>
-      {props.isOpenActionDialog && props.book.key === props.currentBook.key ? (
+      {isOpenActionDialog && props.book.key === currentBook.key ? (
         <ActionDialog {...(actionProps as any)} />
       ) : null}
     </>
   );
 };
 
-export default withRouter(BookCoverItem as any);
+export default BookCoverItem;

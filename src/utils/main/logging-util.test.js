@@ -1,10 +1,11 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 const { EventEmitter } = require("events");
 const { installConsoleLogging } = require("./logging-util");
 
 const setup = () => {
   const output = new EventEmitter();
-  const terminal = { log: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
-  const file = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), transports: { console: {} } };
+  const terminal = { log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const file = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), transports: { console: {} } };
   const original = { ...terminal };
   installConsoleLogging(file, terminal, [output]);
   return { output, terminal, file, original };

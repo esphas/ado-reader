@@ -1,13 +1,12 @@
-import React from "react";
-import { SettingInfoProps, SettingInfoState } from "./interface";
+
+
 import { Trans } from "react-i18next";
 import packageJson from "../../../../package.json";
 import { openExternalUrl } from "../../../utils/common";
 import { FORK_REPOSITORY, FORK_RELEASES, FORK_HELP } from "../../../constants/fork";
 import { isElectron } from "react-device-detect";
 
-class AboutSetting extends React.Component<SettingInfoProps, SettingInfoState> {
-  render() {
+const AboutSetting = () => {
     return <>
       <div className="setting-dialog-new-title">Ado Reader <span>{packageJson.version}</span></div>
       <p><Trans>A free fork of Koodo Reader. No account or subscription required.</Trans></p>
@@ -30,6 +29,5 @@ class AboutSetting extends React.Component<SettingInfoProps, SettingInfoState> {
         </div>
       </>}
     </>;
-  }
-}
+};
 export default AboutSetting;

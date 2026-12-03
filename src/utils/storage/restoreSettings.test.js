@@ -1,9 +1,10 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import { restoreSetting } from "./restoreSettings";
-jest.mock("../../assets/lib/kookit-extra-browser.min", () => ({
-  ConfigService: { setItem: jest.fn() },
+vi.mock("../../assets/lib/kookit-extra-browser.min", () => ({
+  ConfigService: { setItem: vi.fn() },
 }));
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => vi.clearAllMocks());
 test("restoring an upstream backup preserves the destination and local credentials", () => {
   for (const key of ["storageLocation", "encryptedToken", "fingerPrint", "access_token", "refresh_token", "is_authed"]) {
     restoreSetting(key, "old-value");

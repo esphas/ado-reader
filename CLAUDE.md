@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture Overview
 
-Koodo Reader 是一个跨平台电子书阅读器（Electron + React CRA + Redux）。
+Ado Reader 是 Koodo Reader 的免费 fork（Electron + React 19 + Vite + Zustand）。
 
 ### 四层架构
 
@@ -33,25 +33,21 @@ Koodo Reader 是一个跨平台电子书阅读器（Electron + React CRA + Redux
 - `cloud-upload` / `cloud-download` — 云同步
 - `before-reader-close` → `reader-close-ready` — 阅读器两阶段关闭
 
-### Redux 切片
+### Zustand 状态
 
 `book`, `reader`, `manager`, `viewArea`, `backupPage`, `sidebar`, `progressPanel`
 
-每个切片在 `src/store/actions/` 和 `src/store/reducers/` 中各有一个文件。
-
-### Redux State 类型
-
-`stateType` 定义在 `src/store/index.tsx` 中，所有 `mapStateToProps` 应使用此类型。
+状态与操作集中在 `src/store/useAppStore.ts`，组件通过 selector 订阅所需状态。
 
 ### Container 模式
 
-`index.tsx` (Redux connect) → `component.tsx` → `interface.tsx`，位于 `src/containers/` 下。
+函数组件位于 `src/containers/`，`index.tsx` 导出 `component.tsx`；类型与组件共置或放在 `types.ts`。
 
 ### 页面路由
 
 - `/manager/*` — 主界面（书库、笔记、回收站等）
 - `/epub`, `/pdf`, `/mobi`, `/txt`, `/md` 等格式路径 — 阅读器
-- `/login`, `/stats`, `/redirect`
+- `/stats`, `/redirect`；登录路由已删除。
 
 ### 支持的电子书格式
 
@@ -86,8 +82,8 @@ yarn rebuild
 
 - **不要主动提交代码**：修改完代码后，只展示改动内容和说明，由用户自行决定是否提交。除非用户明确要求提交，否则不要执行 `git commit`、`git push` 等操作。
 - 用户可见文本必须使用 `react-i18next` 的 `t("key")`，不得硬编码
-- TypeScript 避免 `any`，在 `interface.tsx` 中定义类型
-- 状态类型用 `stateType`（`src/store/index.tsx`）
+- TypeScript 避免 `any`，类型与组件共置或放在 `types.ts`
+- 状态使用 `useAppStore`（`src/store/useAppStore.ts`）
 - 不要从渲染进程直接操作 SQLite，所有数据库操作通过 `database-command` IPC
 - 新增 i18n key 需在 `src/assets/locales/en.json` 中添加
 - Reader 工具函数（`src/utils/reader/`）会影响 iframe 中书籍渲染，修改后需手动回归测试

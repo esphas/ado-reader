@@ -1,8 +1,10 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 import { translate as google } from "./googleTranslate";
 import { translate as caiyun } from "./caiyunTranslate";
 import { translate as libre } from "./libreTranslate";
 
-global.crypto = { randomUUID: () => "fixture-request" };
+vi.stubGlobal("crypto", { randomUUID: () => "fixture-request" });
+afterEach(() => vi.unstubAllGlobals());
 
 test("missing credentials reject instead of becoming a cached translation", async () => {
   await expect(google("text", "auto", "zh", {}, {})).rejects.toThrow("apiKey");

@@ -1,41 +1,52 @@
 import React from "react";
 import "./emptyCover.css";
+import { useTranslation } from "react-i18next";
+import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
+import { coverColors, getCoverTheme } from "../../constants/coverTheme";
+import coverArt from "../../assets/images/cover.png";
 
-const emptyCover = (props) => (
-  <div className="empty-cover" style={{ transform: `scale(${props.scale})` }}>
+export interface EmptyCoverProps {
+  format?: string;
+  title: string;
+  author?: string;
+  scale?: number;
+}
+
+const EmptyCover: React.FC<EmptyCoverProps> = (props) => {
+  const { format, title, author, scale = 1 } = props;
+  const { t } = useTranslation();
+  const isEnableBookSpine =
+    ConfigService.getReaderConfig("isEnableBookSpine") === "yes";
+  const theme = coverColors[getCoverTheme(format)];
+  // Below this scale the author line is only a few pixels tall, so drop it.
+  const isShowAuthorLine = scale >= 0.6;
+  return (
     <div
-      className="cover-banner"
+      className={
+        "empty-cover" + (isEnableBookSpine ? " empty-cover-spine" : "")
+      }
       style={{
-        backgroundColor:
-          props.format === "PDF"
-            ? "rgba(55, 170, 81, 0.7)"
-            : props.format === "TXT"
-              ? "rgba(251, 191, 16,1)"
-              : props.format === "EPUB"
-                ? "rgba(33, 165, 241,1)"
-                : props.format === "MOBI"
-                  ? "rgba(255, 108, 110,1)"
-                  : props.format === "AZW3" || props.format === "AZW"
-                    ? " #ff9900"
-                    : props.format === "MD"
-                      ? "#5e7fff"
-                      : props.format === "FB2"
-                        ? "#0063b1"
-                        : props.format === "DOCX"
-                          ? " #118CD9"
-                          : props.format === "CBT" ||
-                              props.format === "CBZ" ||
-                              props.format === "CB7" ||
-                              props.format === "CBR"
-                            ? "#00b6c2"
-                            : "#118CD9",
+        transform: `scale(${scale})`,
+        backgroundColor: theme.backgroundColor,
+        color: theme.color,
       }}
     >
-      {props.format || "BOOK"}
+      <div className="empty-cover-art" aria-hidden="true">
+        <img src={coverArt} alt="" draggable={false} />
+      </div>
+      <div className="empty-cover-title">
+        <span>{title}</span>
+      </div>
+      {isShowAuthorLine && (
+        <>
+          <div className="empty-cover-divider" />
+          <div className="empty-cover-author">
+            {author || t("Unknown author")}
+          </div>
+        </>
+      )}
     </div>
-    <div className="cover-title">{props.title}</div>
-    <div className="cover-footer">Koodo Reader</div>
-  </div>
-);
+  );
+};
 
-export default emptyCover;
+export default EmptyCover;

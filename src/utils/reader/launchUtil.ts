@@ -41,7 +41,8 @@ export const initTheme = () => {
     //new user don't need to upgrade
     ConfigService.setItem("isUpgradedConfig", "yes");
     ConfigService.setItem("isUpgradedStorage", "yes");
-    if (isNight) {
+    if (!ConfigService.getReaderConfig("isHideBackground")) {
+      ConfigService.setReaderConfig("isHideBackground", "yes");
     }
   }
   syncNativeThemeSource(ConfigService.getReaderConfig("appSkin"));
@@ -85,10 +86,7 @@ export const applyCustomSystemFont = async () => {
         src: url("${url}");
       }
     `;
-    body.setAttribute(
-      "style",
-      `font-family:"${systemFont}"!important`
-    );
+    body.setAttribute("style", `font-family:"${systemFont}"!important`);
   } else {
     const styleEl = document.getElementById("custom-system-font-style");
     if (styleEl) styleEl.textContent = "";
@@ -120,6 +118,12 @@ export const applyAppBackgroundImage = async () => {
   const imageId = ConfigService.getReaderConfig("appBackgroundImage") || "";
   const root = document.getElementById("root");
   if (!root) return;
+  // 摸鱼模式窗口透明，root 必须保持透明才能透出桌面；
+  // 普通模式下保持不透明，避免清除背景图后重绘期间露出上一帧画面
+  root.style.backgroundColor =
+    ConfigService.getReaderConfig("isMergeWord") === "yes"
+      ? "transparent"
+      : "var(--app-bg)";
   if (imageId) {
     const meta = BackgroundUtil.getImageMeta(imageId);
     const imageUrl = await BackgroundUtil.loadImage(imageId, meta?.extension);

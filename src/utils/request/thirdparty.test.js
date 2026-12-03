@@ -1,30 +1,31 @@
+import { vi, test, expect, beforeEach, afterEach, describe } from "vitest";
 import { encryptToken, decryptToken } from "./thirdparty";
 import TokenService from "../storage/tokenService";
 import { ThirdpartyRequest } from "../../assets/lib/kookit-extra-browser.min";
 
-jest.mock("../../assets/lib/kookit-extra-browser.min", () => ({
+vi.mock("../../assets/lib/kookit-extra-browser.min", () => ({
   ConfigService: {},
   KookitConfig: {},
-  ThirdpartyRequest: jest.fn(() => ({
-    encryptToken: jest.fn(async () => ({ code: 200, data: { encrypted_token: "official-cipher" } })),
-    decryptToken: jest.fn(async () => ({ code: 200, data: { token: '{"remote":true}' } })),
+  ThirdpartyRequest: vi.fn(() => ({
+    encryptToken: vi.fn(async () => ({ code: 200, data: { encrypted_token: "official-cipher" } })),
+    decryptToken: vi.fn(async () => ({ code: 200, data: { token: '{"remote":true}' } })),
   })),
 }));
-jest.mock("../storage/tokenService", () => ({
+vi.mock("../storage/tokenService", () => ({
   __esModule: true,
-  default: { getToken: jest.fn(), setToken: jest.fn() },
+  default: { getToken: vi.fn(), setToken: vi.fn() },
 }));
-jest.mock("../common", () => ({ getServerRegion: () => "global" }));
-jest.mock("./common", () => ({ handleExitApp: jest.fn() }));
-jest.mock("../../i18n", () => ({ t: (key) => key }));
-jest.mock("react-hot-toast", () => ({ error: jest.fn() }));
+vi.mock("../common", () => ({ getServerRegion: () => "global" }));
+vi.mock("./common", () => ({ handleExitApp: vi.fn() }));
+vi.mock("../../i18n", () => ({ default: { t: (key) => key } }));
+vi.mock("react-hot-toast", () => ({ error: vi.fn() }));
 
 let tokens;
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   ThirdpartyRequest.mockImplementation(() => ({
-    encryptToken: jest.fn(async () => ({ code: 200, data: { encrypted_token: "official-cipher" } })),
-    decryptToken: jest.fn(async () => ({ code: 200, data: { token: '{"remote":true}' } })),
+    encryptToken: vi.fn(async () => ({ code: 200, data: { encrypted_token: "official-cipher" } })),
+    decryptToken: vi.fn(async () => ({ code: 200, data: { token: '{"remote":true}' } })),
   }));
   tokens = new Map();
   TokenService.getToken.mockImplementation(async key => tokens.get(key) || null);

@@ -48,7 +48,7 @@ Make sure that you have installed yarn and git
     yarn install --frozen-lockfile
     yarn typecheck
     yarn build
-    yarn test --watchAll=false --runInBand
+    yarn test
     ```
 
 2. Enter desktop mode
@@ -68,3 +68,7 @@ Make sure that you have installed yarn and git
     ```
     yarn electron-builder --win --x64 --dir --publish never
     ```
+
+The app uses Vite, React 19 and Zustand. After building, `yarn playwright test`
+runs isolated Electron checks. See [upstream sync notes](docs/upstream-sync.md)
+and [usage and migration](docs/usage.md).
