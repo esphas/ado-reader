@@ -13,21 +13,28 @@ on:
         description: Test Copilot with one synthetic conflict (uses AI credits)
         type: boolean
         default: false
+      bypass_cache:
+        description: Ignore old conflict resolutions and start a fresh snapshot (may use AI credits)
+        type: boolean
+        default: false
 
 permissions: {}
+cache-mode: none
 concurrency:
   group: ado-upstream-dev
   cancel-in-progress: false
 
 env:
   UPSTREAM: https://github.com/koodo-reader/koodo-reader.git
+  COPILOT_VERSION: '1.0.129'
 
 jobs:
   rebase:
     if: github.repository == 'esphas/ado-reader' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60 # Leave room to save progress after 12 calls of up to four minutes each.
     permissions:
+      actions: read
       contents: read
       copilot-requests: write
     outputs:
@@ -40,17 +47,71 @@ jobs:
           persist-credentials: false
       - id: fetch
         run: |
+          remote=$(git ls-remote --exit-code origin refs/heads/dev)
+          if [[ "${remote%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo '::error::dev has moved. Start a new run from the latest dev instead of rerunning an old revision.'
+            exit 1
+          fi
           git fetch --no-tags "$UPSTREAM" refs/heads/dev
           target=$(git rev-parse FETCH_HEAD)
           echo "target=$target" >> "$GITHUB_OUTPUT"
           if ! git merge-base --is-ancestor "$target" HEAD; then
             echo 'new=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Warn before scheduled runs may be disabled
+        if: github.event_name == 'schedule' && steps.fetch.outputs.new != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pushed=$(gh api "repos/$GITHUB_REPOSITORY" --jq .pushed_at)
+          days=$(( ($(date +%s) - $(date -d "$pushed" +%s)) / 86400 ))
+          if (( days >= 45 )); then
+            msg="Last push was $days days ago. GitHub can disable schedules after 60 inactive days. If disabled: gh workflow enable rebase-upstream.yml -R $GITHUB_REPOSITORY"
+            echo "::warning::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # A repository cache expires after seven idle days, sometimes before the next weekly run.
+      - id: previous
+        name: Find the latest trusted sync snapshot
+        if: (steps.fetch.outputs.new == 'true' || github.event_name == 'workflow_dispatch') && !inputs.bypass_cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          snapshots=$(gh api "$api/artifacts?per_page=100" --jq '
+            [.artifacts[] | select(.expired == false and .size_in_bytes < 5000000 and
+              .workflow_run.head_branch == "dev" and .workflow_run.repository_id == .workflow_run.head_repository_id and
+              (.name | test("^ado-resolutions-v1-[0-9]+$")))] | sort_by(.id) | reverse | .[:5][] |
+            [.workflow_run.id, .name, .created_at] | @tsv')
+          while read -r run name created; do
+            [[ "$run" =~ ^[0-9]+$ ]] || continue
+            attempt="$api/runs/$run/attempts/${name##*-}"
+            trusted=$(gh api "$attempt" --jq '.path == ".github/workflows/rebase-upstream.yml" and
+              .repository.id == .head_repository.id and .head_branch == "dev" and
+              (.event == "workflow_dispatch" or .event == "schedule")')
+            [[ "$trusted" == true ]] || continue
+            # Only the rebase job runs in this interval, before any candidate code can execute.
+            window=$(gh api "$attempt/jobs" --jq '.jobs[] | select(.name == "rebase" and .status == "completed" and
+              any(.steps[]; .name == "Save sync snapshot" and .conclusion == "success")) | [.started_at, .completed_at] | @tsv')
+            read -r start end <<< "$window"
+            [[ -n "$end" && ! "$created" < "$start" && ! "$created" > "$end" ]] || continue
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            echo "name=$name" >> "$GITHUB_OUTPUT"
+            break
+          done <<< "$snapshots"
+      - if: steps.previous.outputs.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run }}
+          name: ${{ steps.previous.outputs.name }}
+          path: ${{ runner.temp }}/ado-sync
       - name: Install the pinned Copilot CLI outside the checkout
         if: steps.fetch.outputs.new == 'true' || inputs.probe_copilot
         working-directory: ${{ runner.temp }}
         run: |
-          npm install --prefix ./cli --ignore-scripts --no-fund --no-audit @github/copilot@1.0.129
+          npm install --prefix ./cli --ignore-scripts --no-fund --no-audit "@github/copilot@$COPILOT_VERSION"
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - id: replay
         name: Rebase and check Ado invariants
@@ -62,7 +123,8 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          flags=(--copilot)
+          mkdir -p "$RUNNER_TEMP/ado-sync"
+          flags=(--copilot --state "$RUNNER_TEMP/ado-sync/state.json")
           if [[ "$PROBE" == true ]]; then flags+=(--probe); fi
           python3 -I scripts/rebase_upstream.py "$TARGET" "${flags[@]}"
           candidate=$(git rev-parse HEAD)
@@ -71,6 +133,16 @@ jobs:
             git bundle create "$RUNNER_TEMP/ado.bundle" HEAD "^$GITHUB_SHA"
             echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
           fi
+      - name: Save sync snapshot
+        if: >-
+          !cancelled() && (steps.replay.outcome == 'success' || steps.replay.outcome == 'failure') &&
+          (steps.fetch.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ado-resolutions-v1-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ado-sync/state.json
+          retention-days: 30
+          if-no-files-found: error
       - if: steps.replay.outputs.candidate != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -78,11 +150,14 @@ jobs:
           path: ${{ runner.temp }}/ado.bundle
           retention-days: 7
           if-no-files-found: error
+      - if: failure()
+        run: |
+          echo 'Rebase stopped before publication. Check the first error and pending paths. Retry transient errors with Re-run all jobs; use a new dry run with bypass_cache only for bad snapshots.' >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: rebase
     if: needs.rebase.outputs.candidate != '' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -113,6 +188,9 @@ jobs:
       - run: xvfb-run -a yarn test
       - run: yarn build
       - run: xvfb-run -a yarn playwright test e2e/fork.spec.ts
+      - if: failure()
+        run: |
+          echo 'Verification failed; dev was not updated. Inspect the failed step and candidate bundle. For a bad resolution, start a new dry run with bypass_cache. Fix integration regressions manually.' >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: [rebase, verify]
@@ -145,3 +223,6 @@ jobs:
           git push --atomic --force-with-lease="refs/heads/dev:$GITHUB_SHA" origin \
             "$GITHUB_SHA:$backup" "$CANDIDATE:refs/heads/dev"
           echo "Published $CANDIDATE; pre-rebase backup: $backup" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: |
+          echo 'Check the remote dev and backup refs. If either branch moved, start a new run from the latest dev; do not override the lease.' >> "$GITHUB_STEP_SUMMARY"
