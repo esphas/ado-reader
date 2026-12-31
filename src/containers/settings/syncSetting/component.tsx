@@ -1,3 +1,6 @@
+import { FORK_HELP } from "../../../constants/fork";
+import { canUseDataSource } from "../../../utils/storage/dataSourcePolicy";
+import { usesIndependentSync, useDirectSyncForIndependentDrive } from "../../../utils/storage/syncPolicy";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
@@ -11,17 +14,10 @@ import SwitchRow from "../../../components/readerSettings/switchRow";
 
 import toast from "react-hot-toast";
 import {
-  confirmBrowserExtensionAsync,
-  detectKoodoExtension,
   generateSyncRecord,
   getICloudDrivePath,
-  getServerRegion,
-  getWebsiteLang,
-  getWebsiteUrl,
   handleContextMenu,
   openExternalUrl,
-  openInBrowser,
-  resetKoodoSync,
   showTaskProgress,
   testConnection,
   testCORS,
@@ -33,25 +29,19 @@ import { backup } from "../../../utils/file/backup";
 import { restore } from "../../../utils/file/restore";
 import {
   ConfigService,
-  KookitConfig,
   SyncHelper,
-  SyncUtil,
 } from "../../../assets/lib/kookit-extra-browser.min";
 import {
   encryptToken,
-  onSyncCallback,
 } from "../../../utils/request/thirdparty";
 import SyncService from "../../../utils/storage/syncService";
-import { updateUserConfig } from "../../../utils/request/user";
 import BookUtil from "../../../utils/file/bookUtil";
 import Book from "../../../models/Book";
-import ConfigUtil from "../../../utils/file/configUtil";
 import TokenService from "../../../utils/storage/tokenService";
 import { useAppStore } from "../../../store/useAppStore";
 
 export interface SettingInfoState {
   isKeepLocal: boolean;
-  isEnableKoodoSync: boolean;
   isDisableAutoSync: boolean;
   autoOffline: boolean;
   hideSyncProgress: boolean;
@@ -66,11 +56,9 @@ declare var window: any;
 
 const SyncSetting = () => {
   const books = useAppStore((s) => s.manager.books) || [];
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const settingDrive = useAppStore((s) => s.manager.settingDrive);
   const dataSourceList = useAppStore((s) => s.backupPage.dataSourceList);
   const defaultSyncOption = useAppStore((s) => s.backupPage.defaultSyncOption);
-  const cloudSyncFunc = useAppStore((s) => s.book.cloudSyncFunc);
   const handleSetting = useAppStore((s) => s.handleSetting);
   const handleFetchBooks = useAppStore((s) => s.handleFetchBooks);
   const handleFetchDataSourceList = useAppStore(
@@ -80,10 +68,8 @@ const SyncSetting = () => {
     (s) => s.handleFetchDefaultSyncOption
   );
   const handleTokenDialog = useAppStore((s) => s.handleTokenDialog);
-  const handleSettingMode = useAppStore((s) => s.handleSettingMode);
   const handleSettingDrive = useAppStore((s) => s.handleSettingDrive);
   const handleLoadingDialog = useAppStore((s) => s.handleLoadingDialog);
-  const handleFetchUserInfo = useAppStore((s) => s.handleFetchUserInfo);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<SettingInfoState>(() => ({
@@ -91,8 +77,6 @@ const SyncSetting = () => {
     autoOffline: ConfigService.getReaderConfig("autoOffline") === "yes",
     isDisableAutoSync:
       ConfigService.getReaderConfig("isDisableAutoSync") === "yes",
-    isEnableKoodoSync:
-      ConfigService.getReaderConfig("isEnableKoodoSync") === "yes",
     hideSyncProgress:
       ConfigService.getReaderConfig("hideSyncProgress") === "yes",
     driveConfig: {},
@@ -109,10 +93,6 @@ const SyncSetting = () => {
 
   const handleRest = (_bool: boolean) => {
     toast.success(t("Change successful"));
-  };
-
-  const handleJump = (url: string) => {
-    openInBrowser(url);
   };
 
   const handleToggleSetting = (stateName: string) => {
@@ -162,27 +142,8 @@ const SyncSetting = () => {
       );
       return;
     }
-    if (!isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
-      return;
-    }
-    if (
-      !isElectron &&
-      driveList.find((item) => item.value === targetDrive)?.needExtension
-    ) {
-      if (!(await confirmBrowserExtensionAsync())) {
-        return;
-      }
-    }
-    if (
-      driveList.find((item) => item.value === targetDrive)?.isPro &&
-      !isAuthed
-    ) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
+    if (!canUseDataSource(targetDrive)) {
+      toast(t("TODO: Cloud drive authorization is not available yet"));
       return;
     }
     handleSettingDrive(targetDrive);
@@ -235,50 +196,19 @@ const SyncSetting = () => {
       ConfigService.setListConfig(settingDrive, "dataSourceList");
       toast.success(i18n.t("Binding successful"), { id: "adding-sync-id" });
       if (
-        isAuthed &&
-        !ConfigService.getItem("defaultSyncOption") &&
-        settingDrive !== "microsoft_exp"
+        canUseDataSource(settingDrive) &&
+        !ConfigService.getItem("defaultSyncOption")
       ) {
         ConfigService.setItem("defaultSyncOption", settingDrive);
-        if (ConfigService.getReaderConfig("isEnableKoodoSync") === "yes") {
-          resetKoodoSync();
-        }
+        useDirectSyncForIndependentDrive();
         handleFetchDefaultSyncOption();
-      } else if (
-        ConfigService.getItem("defaultSyncOption") === settingDrive &&
-        ConfigService.getReaderConfig("isEnableKoodoSync") === "yes"
-      ) {
-        resetKoodoSync();
+      } else if (ConfigService.getItem("defaultSyncOption") === settingDrive) {
+        useDirectSyncForIndependentDrive();
       }
       handleFetchDataSourceList();
       handleSettingDrive("");
       setPartialState({ showDefaultSyncAddGrid: false });
       return;
-    }
-    if (
-      settingDrive === "dropbox" ||
-      settingDrive === "yandex" ||
-      settingDrive === "dubox" ||
-      settingDrive === "yiyiwu" ||
-      settingDrive === "google" ||
-      settingDrive === "boxnet" ||
-      settingDrive === "pcloud" ||
-      settingDrive === "adrive" ||
-      settingDrive === "microsoft_exp" ||
-      settingDrive === "microsoft"
-    ) {
-      handleJump(
-        new SyncUtil(settingDrive, {}).getAuthUrl(
-          getServerRegion() === "china" &&
-            (settingDrive === "microsoft" ||
-              settingDrive === "microsoft_exp" ||
-              settingDrive === "dubox" ||
-              settingDrive === "yiyiwu" ||
-              settingDrive === "adrive")
-            ? KookitConfig.ThirdpartyConfig.cnCallbackUrl
-            : KookitConfig.ThirdpartyConfig.callbackUrl
-        )
-      );
     }
   };
 
@@ -301,9 +231,6 @@ const SyncSetting = () => {
     if (targetDrive === ConfigService.getItem("defaultSyncOption")) {
       ConfigService.removeItem("defaultSyncOption");
       handleFetchDefaultSyncOption();
-      if (ConfigService.getReaderConfig("isEnableKoodoSync") === "yes") {
-        resetKoodoSync();
-      }
     }
     toast.success(t("Deletion successful"));
   };
@@ -312,32 +239,15 @@ const SyncSetting = () => {
     if (!newValue) {
       return;
     }
-    if (!isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
+
+    if (!canUseDataSource(newValue)) {
+      toast(t("TODO: Cloud drive authorization is not available yet"));
       return;
     }
-
     ConfigService.setItem("defaultSyncOption", newValue);
-    if (ConfigService.getReaderConfig("isEnableKoodoSync") === "yes") {
-      resetKoodoSync();
-    }
+    useDirectSyncForIndependentDrive();
     handleFetchDefaultSyncOption();
     toast.success(t("Change successful"));
-    if (
-      !(await ConfigUtil.isCloudEmpty()) &&
-      ConfigService.getReaderConfig("isEnableKoodoSync") === "yes"
-    ) {
-      toast(
-        t(
-          "This data source already contains a library. If you need to merge local and cloud data, please turn off Koodo Sync and resync."
-        ),
-        {
-          duration: 10000,
-        }
-      );
-    }
   };
 
   const handleSelectBackupOrRestoreSource = async (
@@ -371,13 +281,8 @@ const SyncSetting = () => {
       );
       return;
     }
-    if (
-      driveList.find((item) => item.value === targetDrive)?.isPro &&
-      !isAuthed
-    ) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
+    if (targetDrive !== "local" && !canUseDataSource(targetDrive)) {
+      toast(t("TODO: Cloud drive authorization is not available yet"));
       return;
     }
     setState((prevState) => ({
@@ -504,31 +409,8 @@ const SyncSetting = () => {
       id: "testing-connection-id",
     });
     let corsResult = await testCORS(state.driveConfig.url);
-    if (!corsResult && !isElectron) {
-      if (
-        settingDrive === "docker" &&
-        !["web.koodoreader.com", "web.koodoreader.cn"].includes(
-          window.location.hostname
-        )
-      ) {
-        vexComfirmAsync(
-          "Docker does not support cross-origin access by default. Please refer to the help document and modify the deployment command.",
-          "Confirm",
-          "Cancel",
-          getWebsiteUrl() + getWebsiteLang() + "/deploy-docker"
-        );
-      } else {
-        const extensionInfo = await detectKoodoExtension();
-        if (extensionInfo.installed) {
-          vexComfirmAsync(
-            t(
-              "Please click the Koodo Reader extension icon in the upper right corner of the browser, authorize the request to this endpoint, and try again"
-            )
-          );
-        }
-      }
-    }
     if (!corsResult) {
+      toast.error(t("Enable CORS on your storage server or use the desktop app."));
       toast.dismiss("testing-connection-id");
       return false;
     }
@@ -548,7 +430,6 @@ const SyncSetting = () => {
     if (!flag) {
       return;
     }
-    let isBound = false;
     if (
       settingDrive === "webdav" ||
       settingDrive === "docker" ||
@@ -562,13 +443,13 @@ const SyncSetting = () => {
       if (res.code === 200) {
         ConfigService.setListConfig(settingDrive, "dataSourceList");
         toast.success(i18n.t("Binding successful"), { id: "adding-sync-id" });
-        isBound = true;
       } else {
         toast.error(i18n.t("Binding failed"), { id: "adding-sync-id" });
+        return;
       }
     } else {
-      let res = await onSyncCallback(settingDrive, state.driveConfig.token);
-      isBound = res?.code === 200;
+      toast(t("TODO: Cloud drive authorization is not available yet"));
+      return;
     }
     SyncService.removeSyncUtil(settingDrive);
     SyncService.removePickerUtil(settingDrive);
@@ -580,22 +461,14 @@ const SyncSetting = () => {
       });
     }
     if (
-      isAuthed &&
-      !ConfigService.getItem("defaultSyncOption") &&
-      settingDrive !== "microsoft_exp"
+      canUseDataSource(settingDrive) &&
+      !ConfigService.getItem("defaultSyncOption")
     ) {
       ConfigService.setItem("defaultSyncOption", settingDrive);
-      if (ConfigService.getReaderConfig("isEnableKoodoSync") === "yes") {
-        resetKoodoSync();
-      }
+      useDirectSyncForIndependentDrive();
       handleFetchDefaultSyncOption();
-    } else if (
-      isBound &&
-      isAuthed &&
-      ConfigService.getItem("defaultSyncOption") === settingDrive &&
-      ConfigService.getReaderConfig("isEnableKoodoSync") === "yes"
-    ) {
-      resetKoodoSync();
+    } else if (ConfigService.getItem("defaultSyncOption") === settingDrive) {
+      useDirectSyncForIndependentDrive();
     }
     handleFetchDataSourceList();
     handleSettingDrive("");
@@ -614,25 +487,6 @@ const SyncSetting = () => {
             isEnabled={(state as any)[item.propName]}
             onClick={async () => {
               switch (item.propName) {
-                case "isEnableKoodoSync":
-                  handleToggleSetting(item.propName);
-                  let encryptToken = await TokenService.getToken(
-                    defaultSyncOption + "_token"
-                  );
-                  await updateUserConfig({
-                    is_enable_koodo_sync:
-                      ConfigService.getReaderConfig("isEnableKoodoSync"),
-                    default_sync_option: defaultSyncOption,
-                    default_sync_token: encryptToken || "",
-                  });
-                  let userInfo = await handleFetchUserInfo();
-                  if (
-                    ConfigService.getReaderConfig("isEnableKoodoSync") === "yes"
-                  ) {
-                    cloudSyncFunc(userInfo);
-                  }
-
-                  break;
                 case "autoOffline":
                   handleToggleSetting(item.propName);
                   if (!state.autoOffline) {
@@ -766,7 +620,7 @@ const SyncSetting = () => {
                   }}
                 >
                   <span className="account-login-option-label">
-                    {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                    {t(item.label) + (!canUseDataSource(item.value) && item.value !== "local" && item.value !== "add" && item.value !== "" ? " (TODO)" : "")}
                   </span>
                 </div>
               );
@@ -988,18 +842,7 @@ const SyncSetting = () => {
                   className="voice-add-confirm"
                   style={{ marginRight: "10px" }}
                   onClick={async () => {
-                    handleJump(
-                      new SyncUtil(settingDrive, {}).getAuthUrl(
-                        getServerRegion() === "china" &&
-                          (settingDrive === "microsoft" ||
-                            settingDrive === "microsoft_exp" ||
-                            settingDrive === "dubox" ||
-                            settingDrive === "yiyiwu" ||
-                            settingDrive === "adrive")
-                          ? KookitConfig.ThirdpartyConfig.cnCallbackUrl
-                          : KookitConfig.ThirdpartyConfig.callbackUrl
-                      )
-                    );
+                    toast(t("TODO: Cloud drive authorization is not available yet"));
                   }}
                 >
                   <Trans>Authorize</Trans>
@@ -1040,7 +883,7 @@ const SyncSetting = () => {
                     style={{ borderWidth: 0, lineHeight: "30px" }}
                     onClick={() => {
                       openExternalUrl(
-                        getWebsiteUrl() + getWebsiteLang() + "/add-source"
+                        FORK_HELP
                       );
                     }}
                   >
@@ -1139,7 +982,7 @@ const SyncSetting = () => {
                 key={item.value}
                 className="lang-setting-option"
               >
-                {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                {t(item.label) + (!canUseDataSource(item.value) && item.value !== "local" && item.value !== "add" && item.value !== "" ? " (TODO)" : "")}
               </option>
             ))}
         </select>
@@ -1161,7 +1004,7 @@ const SyncSetting = () => {
                 key={item.value}
                 className="lang-setting-option"
               >
-                {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                {t(item.label) + (!canUseDataSource(item.value) && item.value !== "local" && item.value !== "add" && item.value !== "" ? " (TODO)" : "")}
               </option>
             ))}
         </select>
@@ -1196,7 +1039,7 @@ const SyncSetting = () => {
                 key={item.value}
                 className="lang-setting-option"
               >
-                {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                {t(item.label) + (!canUseDataSource(item.value) && item.value !== "local" && item.value !== "add" && item.value !== "" ? " (TODO)" : "")}
               </option>
             ))}
         </select>
@@ -1231,14 +1074,14 @@ const SyncSetting = () => {
                 key={item.value}
                 className="lang-setting-option"
               >
-                {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                {t(item.label) + (!canUseDataSource(item.value) && item.value !== "local" && item.value !== "add" && item.value !== "" ? " (TODO)" : "")}
               </option>
             ))}
         </select>
       </div>
 
-      {isAuthed && renderSwitchOption(syncSettingList)}
-      {isAuthed && (
+      {usesIndependentSync() && renderSwitchOption(syncSettingList.filter((item) => item.propName !== "isEnableKoodoSync"))}
+      {usesIndependentSync() && (
         <>
           <div className="setting-dialog-new-title">
             <Trans>Scheduled sync interval</Trans>
@@ -1336,7 +1179,7 @@ const SyncSetting = () => {
           <p className="setting-option-subtitle">
             <Trans>
               {
-                "Data in other devices is messed up, but the data in this device is normal. You can reset the sync record in this device, delete the KoodoReader/config folder in the data source(Turn off Koodo Sync if necessary), and sync again. This should resolve the issue"
+                "If this device has the correct library, reset its sync record, remove the KoodoReader/config folder from your storage, and sync again."
               }
             </Trans>
           </p>
@@ -1345,7 +1188,7 @@ const SyncSetting = () => {
               style={{ textDecoration: "underline" }}
               onClick={() => {
                 openExternalUrl(
-                  getWebsiteUrl() + getWebsiteLang() + "/use-sync"
+                  FORK_HELP
                 );
               }}
             >

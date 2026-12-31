@@ -1,6 +1,7 @@
+import { canUseDataSource } from "../../../utils/storage/dataSourcePolicy";
 import { useLatest } from "../../../utils/hooks/useLatest";
 import { useTranslation } from "react-i18next";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import "./importDialog.css";
 import { driveList } from "../../../constants/driveList";
 import { Trans } from "react-i18next";
@@ -10,18 +11,10 @@ import { isElectron } from "react-device-detect";
 import { getCloudConfig } from "../../../utils/file/common";
 import SyncService from "../../../utils/storage/syncService";
 import {
-  getServerRegion,
   getStorageLocation,
-  openExternalUrl,
-  openInBrowser,
   showDownloadProgress,
   supportedFormats,
 } from "../../../utils/common";
-import {
-  KookitConfig,
-  SyncUtil,
-} from "../../../assets/lib/kookit-extra-browser.min";
-import { GooglePickerUtil } from "../../../utils/file/googlePicker";
 
 export interface ImportDialogState {
   currentDrive: string;
@@ -53,7 +46,6 @@ type FileInfo = {
 };
 
 const ImportDialog = () => {
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const dataSourceList = useAppStore((s) => s.backupPage.dataSourceList);
   const importBookFunc = useAppStore((s) => s.book.importBookFunc);
   const handleImportDialog = useAppStore((s) => s.handleImportDialog);
@@ -68,7 +60,6 @@ const ImportDialog = () => {
     selectedFileList: [],
     isWaitList: false,
   }));
-  const googlePickerUtil = useRef<any>(null);
   const stateRef = useLatest(state);
 
   const handleClose = () => {
@@ -87,13 +78,8 @@ const ImportDialog = () => {
       handleSettingMode("sync");
       return;
     }
-    if (
-      driveList.find((item) => item.value === event.target.value)?.isPro &&
-      !isAuthed
-    ) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
+    if (!canUseDataSource(event.target.value)) {
+      toast(t("TODO: Cloud drive authorization is not available yet"));
       return;
     }
     if (event.target.value === "add") {
@@ -308,97 +294,6 @@ const ImportDialog = () => {
 
     return allFiles;
   };
-  // 新增Google Picker处理方法
-  const handleGooglePicker = async () => {
-    try {
-      if (isElectron) {
-        toast.loading(
-          t("Please select the books in the Google Drive Picker"),
-          {
-            id: "google-picker",
-          }
-        );
-      }
-      let pickerUtil: any = await SyncService.getPickerUtil("google");
-      googlePickerUtil.current = new GooglePickerUtil({
-        accessToken: pickerUtil.remote.config.access_token,
-        apiKey: "",
-        appId: "1051055003225",
-      });
-      toast.dismiss("google-picker");
-
-      if (isElectron) {
-        openExternalUrl(
-          "https://dl.koodoreader.com/websites/google-picker.html?access_token=" +
-            pickerUtil.remote.config.access_token
-        );
-        const ipcRenderer = window.electronAPI;
-        ipcRenderer.once("picker-finished", async (config: any) => {
-          if (config && config.action === "picked" && config.docs) {
-            for (const file of config.docs) {
-              await handleImportGoogleFile(file);
-            }
-          }
-        });
-      } else {
-        await googlePickerUtil.current.createPicker(handlePickerCallback);
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-      console.error("Error creating Google Picker:", error);
-      toast.error(t("Failed to open Google Picker"));
-    }
-  };
-
-  // Google Picker回调处理
-  const handlePickerCallback = async (data: any) => {
-    if (data.action === window.google.picker.Action.PICKED) {
-      const files = data.docs;
-      for (const file of files) {
-        await handleImportGoogleFile(file);
-      }
-    }
-  };
-
-  // 处理Google文件导入
-  const handleImportGoogleFile = async (googleFile: any) => {
-    try {
-      // 检查文件格式
-      const fileExtension =
-        "." + googleFile.name.split(".").pop()?.toLowerCase();
-      if (!supportedFormats.includes(fileExtension)) {
-        toast.error(t("Unsupported file format") + ": " + fileExtension);
-        return;
-      }
-
-      toast.loading(t("Downloading") + ": " + googleFile.name, {
-        id: "google-download-" + googleFile.id,
-        position: "bottom-center",
-      });
-
-      // 下载文件
-      const arrayBuffer = await googlePickerUtil.current.downloadFile(
-        googleFile.id
-      );
-      const blob = new Blob([arrayBuffer]);
-      const file = new File([blob], googleFile.name);
-
-      toast.dismiss("google-download-" + googleFile.id);
-
-      await importBookFunc(file);
-    } catch (error) {
-      toast.error(
-        "Error importing Google file: " +
-          (error instanceof Error ? error.message : String(error)),
-        {
-          id: "google-download-" + googleFile.id,
-        }
-      );
-      console.error("Error importing Google file:", error);
-      toast.error(t("Failed to import") + ": " + googleFile.name);
-    }
-  };
-
   return (
     <div
       className="backup-page-container"
@@ -421,49 +316,14 @@ const ImportDialog = () => {
                   key={item.value}
                   className={`cloud-drive-item `}
                   onClick={() => {
-                    if (item.isPro && !isAuthed) {
-                      toast(
-                        t("Please upgrade to Pro to use this feature")
-                      );
-                      handleSetting(true);
-                      handleSettingMode("account");
+                    if (!canUseDataSource(item.value)) {
+                      toast(t("TODO: Cloud drive authorization is not available yet"));
                       return;
                     }
-
                     if (!dataSourceList.includes(item.value)) {
                       handleSetting(true);
                       handleSettingMode("sync");
                       handleSettingDrive(item.value);
-                      let settingDrive = item.value;
-                      if (
-                        settingDrive === "dropbox" ||
-                        settingDrive === "yandex" ||
-                        settingDrive === "yiyiwu" ||
-                        settingDrive === "dubox" ||
-                        settingDrive === "google" ||
-                        settingDrive === "boxnet" ||
-                        settingDrive === "pcloud" ||
-                        settingDrive === "adrive" ||
-                        settingDrive === "microsoft_exp" ||
-                        settingDrive === "microsoft"
-                      ) {
-                        openInBrowser(
-                          new SyncUtil(settingDrive, {}).getAuthUrl(
-                            getServerRegion() === "china" &&
-                              (settingDrive === "microsoft" ||
-                                settingDrive === "microsoft_exp" ||
-                                settingDrive === "dubox" ||
-                                settingDrive === "yiyiwu" ||
-                                settingDrive === "adrive")
-                              ? KookitConfig.ThirdpartyConfig.cnCallbackUrl
-                              : KookitConfig.ThirdpartyConfig.callbackUrl
-                          )
-                        );
-                      }
-                      return;
-                    }
-                    if (item.value === "google") {
-                      handleGooglePicker();
                       return;
                     }
                     setState((prev) => ({
@@ -476,7 +336,7 @@ const ImportDialog = () => {
                   }}
                 >
                   <span className="cloud-drive-label">
-                    {t(item.label) + (item.isPro ? " (Pro)" : "")}
+                    {t(item.label)}
                   </span>
                   <span className="icon-dropdown import-dialog-more-file"></span>
                 </div>

@@ -3,13 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import "./pageWidget.css";
 import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import { Trans } from "react-i18next";
-import { getBatchTrans, getWordDefinitions } from "../../utils/request/reader";
+import { createFullTranslation } from "../../utils/request/selfHosted";
 import {
-  detectLocalLanguage,
   getFullTranslationTarget,
   isFixedLayoutComic,
   isPaginatedBook,
-  isRateLimitedResult,
   isReadingRawPDF,
   isRevertDirectionBook,
 } from "../../utils/common";
@@ -115,7 +113,6 @@ const PageWidget = () => {
   const textOrientation = useAppStore((s) => s.reader.textOrientation);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
   const isShowBookmark = useAppStore((s) => s.viewArea.isShowBookmark);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const jumpPosition = useAppStore((s) => s.reader.jumpPosition);
   const handleJumpPosition = useAppStore((s) => s.handleJumpPosition);
   const handleFetchNotes = useAppStore((s) => s.handleFetchNotes);
@@ -211,17 +208,18 @@ const PageWidget = () => {
     const next = prev.then(async () => {
       if (
         !ConfigService.getAllListConfig("fullTranslationBooks").includes(
-          currentBook.key
+          useAppStore.getState().book.currentBook.key
         ) ||
-        ConfigService.getReaderConfig("fullTranslationMode") === "no" ||
-        !isAuthed
+        ConfigService.getReaderConfig("fullTranslationMode") === "no"
       ) {
         return;
       }
 
+      const bookKey = useAppStore.getState().book.currentBook.key;
       let batchTransTexts: string[] = await rendition.getBatchTransTexts();
       if (batchTransTexts && batchTransTexts.length > 0) {
-        let targetLang = getFullTranslationTarget();
+        const source = await createFullTranslation(getFullTranslationTarget());
+        const targetLang = source.cacheKey;
         let chapterDocIndex = "";
         if (typeof rendition.getPosition === "function") {
           chapterDocIndex = rendition.getPosition()?.chapterDocIndex || "";
@@ -233,7 +231,7 @@ const PageWidget = () => {
           chapterDocIndex = "0";
         }
         let cache = getTransCache(chapterDocIndex);
-        let translatedTexts: string[] = new Array(batchTransTexts.length);
+        let translatedTexts: string[] = new Array(batchTransTexts.length).fill(undefined);
         let pendingIndexes: number[] = [];
         let pendingTexts: string[] = [];
         batchTransTexts.forEach((text, index) => {
@@ -246,72 +244,28 @@ const PageWidget = () => {
           }
         });
         if (pendingTexts.length > 0) {
-          let res = await getBatchTrans(pendingTexts, "Automatic", targetLang);
-          if (res && res.data && res.data.texts) {
+          const texts = await source.translate(pendingTexts);
+          if (useAppStore.getState().book.currentBook.key !== bookKey) return;
+          if (texts.length === pendingTexts.length) {
             pendingIndexes.forEach((index, i) => {
-              translatedTexts[index] = res.data.texts[i];
-              if (isRateLimitedResult(res.data.texts[i])) {
-                return;
-              }
+              translatedTexts[index] = texts[i];
               if (!cache[targetLang]) {
                 cache[targetLang] = {};
               }
-              cache[targetLang][batchTransTexts[index]] = res.data.texts[i];
+              cache[targetLang][batchTransTexts[index]] = texts[i];
             });
             saveTransCache(chapterDocIndex, cache);
           }
         }
-        if (translatedTexts.every((text) => text !== undefined)) {
+        if (translatedTexts.every((text) => text !== undefined) &&
+          String(rendition.getPosition?.()?.chapterDocIndex ?? rendition.tempLocation?.chapterDocIndex ?? "0") === String(chapterDocIndex) &&
+          ConfigService.getReaderConfig("fullTranslationMode") !== "no") {
           rendition.handleBatchTransResult(batchTransTexts, translatedTexts);
         }
       }
     });
-    batchTranslationLock.current = next.catch(() => {});
-    return next;
-  };
-
-  const handleWordDefinition = async (rendition) => {
-    const prev = batchTranslationLock.current;
-    const next = prev.then(async () => {
-      if (
-        !ConfigService.getAllListConfig("wordDefinitionBooks").includes(
-          currentBook.key
-        ) ||
-        !isAuthed
-      ) {
-        return;
-      }
-
-      let wordTexts = await rendition.audioText();
-      if (wordTexts && wordTexts.length > 0) {
-        let lang = detectLocalLanguage(wordTexts.slice(0, 500).join(" "));
-        if (lang === "ko") {
-          toast.error(
-            t(
-              "Unsupported language for word definition, currently only Chinese, Japanese and English are supported"
-            )
-          );
-          return;
-        }
-        let currentLevel =
-          lang === "zh"
-            ? ConfigService.getReaderConfig("currentChineseLevel") || "HSK3"
-            : lang === "ja"
-              ? ConfigService.getReaderConfig("currentJapaneseLevel") || "N3"
-              : ConfigService.getReaderConfig("currentEnglishLevel") || "四级";
-        let res = await getWordDefinitions(wordTexts, currentLevel, lang);
-
-        if (res && res.data && res.data.results) {
-          rendition.handleWordDefinitionResult(
-            res.data.results,
-            lang,
-            ConfigService.getReaderConfig("lang")
-          );
-        }
-      }
-    });
-    batchTranslationLock.current = next.catch(() => {});
-    return next;
+    batchTranslationLock.current = next.catch(error => { toast.error(error.message, { id: "full-translation" }); });
+    return batchTranslationLock.current;
   };
 
   const handlePageNum = async (rendition) => {
@@ -379,7 +333,6 @@ const PageWidget = () => {
     handlePageNum,
     handleChapterWords,
     handleBatchTranslation,
-    handleWordDefinition,
   };
 
   // componentDidMount + componentWillUnmount: 每分钟刷新一次时间
@@ -511,7 +464,6 @@ const PageWidget = () => {
           await methodsRef.current.handlePageNum(rendition);
           await methodsRef.current.handleChapterWords(rendition);
           await methodsRef.current.handleBatchTranslation(rendition);
-          await methodsRef.current.handleWordDefinition(rendition);
         });
       })();
     }
@@ -581,7 +533,7 @@ const PageWidget = () => {
               style={
                 state.isSingle
                   ? {
-                      left: `calc(50vw - 
+                      left: `calc(50vw -
                       270px)`,
                     }
                   : {}
@@ -596,7 +548,7 @@ const PageWidget = () => {
               style={
                 state.isSingle
                   ? {
-                      right: `calc(50vw - 
+                      right: `calc(50vw -
                       270px)`,
                     }
                   : {}
@@ -644,7 +596,7 @@ const PageWidget = () => {
               style={
                 state.isSingle
                   ? {
-                      left: `calc(50vw - 
+                      left: `calc(50vw -
                       270px)`,
                     }
                   : {}

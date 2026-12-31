@@ -1,17 +1,16 @@
 {
-  "name": "koodo-reader",
+  "name": "ado-reader",
   "main": "main.js",
-  "version": "2.5.2",
-  "description": "Koodo Reader is a cross-platform ebook reader",
+  "version": "2.5.2-ado.1",
+  "description": "Ado Reader is a free, independent fork of Koodo Reader",
   "author": {
-    "name": "App by Troye",
-    "email": "feedback@koodoreader.com"
+    "name": "Ado Reader contributors"
   },
   "engines": {
     "node": ">=22.12.0",
     "npm": ">=6.0.0"
   },
-  "repository": "https://github.com/koodo-reader/koodo-reader",
+  "repository": "https://github.com/esphas/ado-reader",
   "private": false,
   "resolutions": {
     "node-gyp": "^10.0.0"
@@ -122,8 +121,8 @@
     "rebuild": "electron-rebuild -f -w better-sqlite3"
   },
   "build": {
-    "appId": "xyz.960960.koodo",
-    "productName": "Koodo Reader",
+    "appId": "io.github.esphas.ado-reader",
+    "productName": "Ado Reader",
     "copyright": "Copyright (c) 2020-2026 ${author}",
     "files": [
       "build/**/*",
@@ -134,8 +133,7 @@
       "src/utils/plugins/main/**/*.js",
       "main.js",
       "src/utils/main/**/*.js",
-      "preload.js",
-      "chat-preload.js"
+      "preload.js"
     ],
     "asarUnpack": [
       "src/utils/plugins/main/voice/customVoiceWorker.js",
@@ -179,7 +177,7 @@
       }
     ],
     "protocols": {
-      "name": "KoodoReader",
+      "name": "AdoReader",
       "schemes": [
         "koodo-reader"
       ]
@@ -189,8 +187,9 @@
     },
     "publish": {
       "provider": "github",
-      "repo": "koodo-reader",
-      "owner": "koodo-reader"
+      "repo": "ado-reader",
+      "owner": "esphas",
+      "releaseType": "release"
     },
     "buildDependenciesFromSource": false,
     "nodeGypRebuild": false,
@@ -293,10 +292,9 @@
       "darkModeSupport": true,
       "entitlements": "assets/macos/entitlements.mac.plist",
       "entitlementsInherit": "assets/macos/entitlements.mac.plist",
-      "identity": "Liang Guo",
       "gatekeeperAssess": false,
       "hardenedRuntime": true,
-      "notarize": true,
+      "notarize": false,
       "target": [
         {
           "target": "dmg",
@@ -339,13 +337,8 @@
     "linux": {
       "icon": "assets/icons",
       "category": "Office",
+      "maintainer": "Ado Reader contributors <esphas@users.noreply.github.com>",
       "target": [
-        {
-          "target": "snap",
-          "arch": [
-            "x64"
-          ]
-        },
         {
           "target": "deb",
           "arch": [
@@ -369,15 +362,6 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-${arch}-Portable.${ext}"
-    },
-    "appx": {
-      "applicationId": "com.koodoreader.electron",
-      "identityName": "AppbyTroye.KoodoReader",
-      "publisher": "CN=0AEAD7C6-DF4A-4D05-8FA0-D816D7DE37FF",
-      "publisherDisplayName": "App by Troye",
-      "artifactName": "${productName}-${version}-${arch}.${ext}",
-      "displayName": "Koodo Reader",
-      "backgroundColor": "transparent"
     },
     "nsis": {
       "artifactName": "${productName}-${version}-${arch}.${ext}",
@@ -406,5 +390,6 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
-  }
+  },
+  "packageManager": "yarn@1.22.22"
 }

@@ -1,3 +1,4 @@
+import { usesIndependentSync } from "../../utils/storage/syncPolicy";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import React, { useEffect, useRef, useState } from "react";
@@ -29,7 +30,7 @@ import {
 } from "../../utils/common";
 import DatabaseService from "../../utils/storage/databaseService";
 import { BookHelper } from "../../assets/lib/kookit.min";
-import { analyzeBookTitle } from "../../utils/request/reader";
+import { analyzeBookTitle } from "../../utils/request/selfHosted";
 import { convertCajToPdf, isCajFormat } from "../../utils/file/cajUtil";
 import {
   buildImportRecords,
@@ -98,7 +99,6 @@ const ImportLocal = (props: ImportLocalProps) => {
   const deletedBooks = useAppStore((s) => s.manager.deletedBooks);
   const mode = useAppStore((s) => s.sidebar.mode);
   const shelfTitle = useAppStore((s) => s.sidebar.shelfTitle);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const handleFetchBooks = useAppStore((s) => s.handleFetchBooks);
   const handleReadingBook = useAppStore((s) => s.handleReadingBook);
   const handleImportDialog = useAppStore((s) => s.handleImportDialog);
@@ -288,7 +288,7 @@ const ImportLocal = (props: ImportLocalProps) => {
         if (isPreventAdd) {
           //ignore
         } else if (
-          isAuthed &&
+          usesIndependentSync() &&
           ConfigService.getItem("defaultSyncOption")
         ) {
           await BookUtil.addBook(
@@ -319,7 +319,7 @@ const ImportLocal = (props: ImportLocalProps) => {
       } else {
         if (
           !isImportPath ||
-          (isAuthed && ConfigService.getItem("defaultSyncOption"))
+          (usesIndependentSync() && ConfigService.getItem("defaultSyncOption"))
         ) {
           await BookUtil.addBook(
             book.key,
@@ -383,16 +383,15 @@ const ImportLocal = (props: ImportLocalProps) => {
   const analyzeBookMetadata = async (book: BookModel, bookName: string) => {
     if (
       ConfigService.getReaderConfig("isAIAnalyzeTitle") !== "yes" ||
-      !isAuthed ||
       book.name !== bookName
     ) {
       return;
     }
     try {
       const response = await analyzeBookTitle(book.name);
-      if (response && response.code === 200 && response.data?.name) {
-        book.name = response.data.name;
-        book.author = response.data.author || book.author;
+      if (response?.name) {
+        book.name = response.name;
+        book.author = response.author || book.author;
       }
     } catch (error) {
       console.error(error, bookName);

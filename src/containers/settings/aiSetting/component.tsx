@@ -39,6 +39,8 @@ export interface SettingInfoState {
   testResult: string;
   fetchedModels: { id: string; name: string }[];
   isFetchingModels: boolean;
+  aiTitleModel: string;
+  fullTranslationService: string;
   aiTranslateModel: string;
   aiDictModel: string;
   aiAssistanceModel: string;
@@ -50,6 +52,7 @@ export interface SettingInfoState {
 }
 
 const AISetting = () => {
+  const plugins = useAppStore((s) => s.manager.plugins) || [];
   const handleFetchPlugins = useAppStore((s) => s.handleFetchPlugins);
   const { t } = useTranslation();
   const [state, setState] = useState<SettingInfoState>(() => ({
@@ -66,6 +69,8 @@ const AISetting = () => {
     testResult: "",
     fetchedModels: [],
     isFetchingModels: false,
+    aiTitleModel: ConfigService.getReaderConfig("aiTitleModel") || "",
+    fullTranslationService: ConfigService.getReaderConfig("fullTranslationService") || "",
     aiTranslateModel: ConfigService.getReaderConfig("aiTranslateModel") || "",
     aiDictModel: ConfigService.getReaderConfig("aiDictModel") || "",
     aiAssistanceModel:
@@ -240,7 +245,7 @@ const AISetting = () => {
 
   const handleTest = async () => {
     const { endpoint, modelId, apiKey } = stateRef.current;
-    if (!endpoint || !modelId || !apiKey) {
+    if (!endpoint || !modelId) {
       toast.error(t("Please fill in all required fields"));
       return;
     }
@@ -254,7 +259,7 @@ const AISetting = () => {
         "POST",
         {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
         // 不传 max_tokens：OpenAI gpt-5/o 系列等模型会以 400 拒绝该参数，
         // 且与正式对话（chatStream）的请求体保持一致
@@ -296,7 +301,7 @@ const AISetting = () => {
       isCustomAIRequestParams,
       customAIRequestParams,
     } = stateRef.current;
-    if (!endpoint || !modelName || !modelId || !apiKey) {
+    if (!endpoint || !modelName || !modelId) {
       toast.error(t("Please fill in all required fields"));
       return;
     }
@@ -362,6 +367,10 @@ const AISetting = () => {
   const handleDelete = (key: string) => {
     try {
       ConfigService.deleteObjectConfig(key, "aiModelConfig");
+      if (stateRef.current.aiTitleModel === key) {
+        updateState({ aiTitleModel: "" });
+        ConfigService.setReaderConfig("aiTitleModel", "");
+      }
       // 如果被删除的模型正被某个功能使用，则清空对应配置
       if (stateRef.current.aiTranslateModel === key) {
         updateState({ aiTranslateModel: "" });
@@ -857,6 +866,43 @@ const AISetting = () => {
             >
               {item.displayName}
             </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="setting-dialog-new-title">
+        <Trans>AI title analysis model</Trans>
+        <select
+          className="lang-setting-dropdown"
+          value={state.aiTitleModel}
+          onChange={(e) => {
+            updateState({ aiTitleModel: e.target.value });
+            ConfigService.setReaderConfig("aiTitleModel", e.target.value);
+          }}
+        >
+          <option value="">{t("Please select")}</option>
+          {aiModels.map((item) => (
+            <option key={item.key} value={item.key}>{item.displayName}</option>
+          ))}
+        </select>
+      </div>
+      <div className="setting-dialog-new-title">
+        <Trans>Full text translation service</Trans>
+        <select
+          className="lang-setting-dropdown"
+          value={state.fullTranslationService}
+          onChange={(e) => {
+            updateState({ fullTranslationService: e.target.value });
+            ConfigService.setReaderConfig("fullTranslationService", e.target.value);
+          }}
+        >
+          <option value="">{t("Use selected translation service")}</option>
+          {plugins.filter((plugin) =>
+            plugin.type === "translation" &&
+            !plugin.key.startsWith("official-") &&
+            !plugin.key.includes("-embed-")
+          ).map((item) => (
+            <option key={item.key} value={item.key}>{t(item.displayName)}</option>
           ))}
         </select>
       </div>

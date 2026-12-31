@@ -10,14 +10,12 @@ import Parser from "html-react-parser";
 import { Trans } from "react-i18next";
 import {
   handleContextMenu,
-  REPORT_REASONS,
   sanitizeUnsafeHtml,
-  vexSelectAsync,
 } from "../../../utils/common";
 import toast from "react-hot-toast";
 import { saveAs } from "file-saver";
-import { getAnswerStream } from "../../../utils/request/reader";
-import { chatStream, llmReport } from "../../../utils/request/common";
+
+import { chatStream } from "../../../utils/request/common";
 import { marked } from "marked";
 import { sampleQuestion } from "../../../constants/settingList";
 import { useAppStore } from "../../../store/useAppStore";
@@ -57,8 +55,6 @@ const PopupAssist = (props: PopupAssistProps) => {
   const quoteText = useAppStore((s) => s.reader.quoteText);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
   const plugins = useAppStore((s) => s.manager.plugins) || [];
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
-  const userInfo = useAppStore((s) => s.manager.userInfo);
   const handleOpenMenu = useAppStore((s) => s.handleOpenMenu);
   const handleMenuMode = useAppStore((s) => s.handleMenuMode);
   const handleSetting = useAppStore((s) => s.handleSetting);
@@ -203,7 +199,7 @@ const PopupAssist = (props: PopupAssistProps) => {
       });
       handleQuoteText("");
     }
-    if (!state.aiService) {
+    if (!state.aiService || state.aiService.startsWith("official-")) {
       let pluginList = plugins.filter(
         (item) =>
           item.type === "assistant" && !item.key.startsWith("official-ai-")
@@ -213,15 +209,6 @@ const PopupAssist = (props: PopupAssistProps) => {
           aiService: pluginList[0].key,
         });
         ConfigService.setReaderConfig("aiService", pluginList[0].key);
-      } else if (isAuthed) {
-        mergeState({
-          aiService: "official-ai-assistant-plugin",
-          isAddNew: false,
-        });
-        ConfigService.setReaderConfig(
-          "aiService",
-          "official-ai-assistant-plugin"
-        );
       } else {
         mergeState({
           isAddNew: true,
@@ -325,22 +312,21 @@ const PopupAssist = (props: PopupAssistProps) => {
     let answerText =
       stateRef.current.mode === "ask"
         ? originalText
-            .replace(/(\r\n|\n|\r)/gm, "")
-            // Remove common garbage characters
-            .replace(
-              /[^\x20-\x7E\u00A0-\u00FF\u0100-\u017F\u4E00-\u9FFF\u3000-\u303F]/g,
-              ""
-            )
-            // Remove consecutive spaces
-            .replace(/\s{2,}/g, " ")
-            .trim()
+          .replace(/(\r\n|\n|\r)/gm, "")
+          // Remove common garbage characters
+          .replace(
+            /[^\x20-\x7E\u00A0-\u00FF\u0100-\u017F\u4E00-\u9FFF\u3000-\u303F]/g,
+            ""
+          )
+          // Remove consecutive spaces
+          .replace(/\s{2,}/g, " ")
+          .trim()
         : "";
     if (
       (!ConfigService.getReaderConfig("aiService") ||
         plugins.findIndex(
           (item) => item.key === ConfigService.getReaderConfig("aiService")
-        ) === -1) &&
-      !isAuthed
+        ) === -1)
     ) {
       mergeState({ isAddNew: true });
     }
@@ -354,7 +340,7 @@ const PopupAssist = (props: PopupAssistProps) => {
       if (
         ConfigService.getReaderConfig("aiService") &&
         ConfigService.getReaderConfig("aiService") ===
-          "custom-ai-assistant-plugin"
+        "custom-ai-assistant-plugin"
       ) {
         let plugin = plugins.find(
           (item) => item.key === "custom-ai-assistant-plugin"
@@ -432,81 +418,12 @@ const PopupAssist = (props: PopupAssistProps) => {
           }));
         }
         runAfterUpdate(scrollToBottomIfNeeded);
-      } else if (
-        ConfigService.getReaderConfig("aiService") &&
-        ConfigService.getReaderConfig("aiService") !==
-          "official-ai-assistant-plugin"
-      ) {
-      } else if (isAuthed) {
-        let plugin = plugins.find(
-          (item) => item.key === "official-ai-assistant-plugin"
-        );
-        if (!plugin) {
-          return;
-        }
-        answerTextAccumulator.current = "";
-        startUpdateInterval();
-        let res = await getAnswerStream(
-          text,
-          stateRef.current.question,
-          stateRef.current.mode === "ask"
-            ? stateRef.current.askHistory
-            : stateRef.current.chatHistory,
-          stateRef.current.mode,
-          (result) => {
-            if (result && result.text) {
-              if (!answerTextAccumulator.current) {
-                mergeState({ isWaiting: false });
-              }
-              answerTextAccumulator.current += result.text;
-            }
-          }
-        );
-        const isAnswerDone = !!(res.data && res.done);
-        stopUpdateInterval(
-          answerTextAccumulator.current,
-          isAnswerDone ? undefined : scrollToBottomIfNeeded
-        );
-        const finalAnswer = answerTextAccumulator.current;
-        answerTextAccumulator.current = "";
-        if (isAnswerDone) {
-          if (stateRef.current.mode === "ask") {
-            setState((prev) => ({
-              ...prev,
-              askHistory: [
-                ...prev.askHistory,
-                {
-                  role: "assistant",
-                  content: finalAnswer,
-                },
-              ],
-              answer: "",
-              question: "",
-              isWaiting: false,
-            }));
-          } else {
-            setState((prev) => ({
-              ...prev,
-              chatHistory: [
-                ...prev.chatHistory,
-                {
-                  role: "assistant",
-                  content: finalAnswer,
-                },
-              ],
-              answer: "",
-              question: "",
-              isWaiting: false,
-            }));
-          }
-          runAfterUpdate(scrollToBottomIfNeeded);
-        }
       }
     } catch (error) {
       toast.error(
         t("Error happened") +
-          ": " +
-          (error instanceof Error ? error.message : String(error))
+        ": " +
+        (error instanceof Error ? error.message : String(error))
       );
       console.error(error);
       mergeState({
@@ -519,12 +436,7 @@ const PopupAssist = (props: PopupAssistProps) => {
     }
   };
   const handleChangeAiService = (aiService: string) => {
-    if (aiService === "official-ai-assistant-plugin" && !isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
-      return;
-    }
+
     let plugin = plugins.find((item) => item.key === aiService);
     if (!plugin) {
       return;
@@ -544,39 +456,6 @@ const PopupAssist = (props: PopupAssistProps) => {
       toast.success(t("Copied"));
     });
   };
-  const handleReportAnswer = async (content: string, index: number) => {
-    const history =
-      stateRef.current.mode === "ask"
-        ? stateRef.current.askHistory
-        : stateRef.current.chatHistory;
-    const userMessage = history
-      .slice(0, index)
-      .reverse()
-      .find((item) => item.role === "user");
-    const reason = await vexSelectAsync(
-      "Report reason",
-      REPORT_REASONS.map((item) => ({ value: item, label: item }))
-    );
-    if (!reason) {
-      return;
-    }
-    toast.loading(t("Please wait"), { id: "report-feedback" });
-    try {
-      await llmReport({
-        answer: content,
-        question: userMessage?.content || "",
-        reason: t(reason),
-        user_id: (userInfo?.time_created || "") + "" || "anonymous",
-      });
-      toast.success(t("Thank you for your feedback"), {
-        id: "report-feedback",
-      });
-    } catch (error) {
-      toast.success(t("Thank you for your feedback"), {
-        id: "report-feedback",
-      });
-    }
-  };
   const handleRenderHistoryMessage = (message: any[]) => {
     return message.map((item, index) => {
       return (
@@ -593,7 +472,7 @@ const PopupAssist = (props: PopupAssistProps) => {
               marked.parse(item.content) + "<address></address>"
             ) || " ",
             {
-              replace: (_domNode) => {},
+              replace: (_domNode) => { },
             }
           )}
           {item.role === "assistant" && (
@@ -604,14 +483,7 @@ const PopupAssist = (props: PopupAssistProps) => {
               <span className="icon-copy-line"></span>
             </div>
           )}
-          {item.role === "assistant" && (
-            <div
-              className="popup-assist-copy-button popup-assist-report-button"
-              onClick={() => handleReportAnswer(item.content, index)}
-            >
-              <span className="icon-report" style={{ fontWeight: 500 }}></span>
-            </div>
-          )}
+
           {item.role === "assistant" && index === message.length - 1 && (
             <div className="popup-assist-disclaimer">
               {t(
@@ -636,9 +508,8 @@ const PopupAssist = (props: PopupAssistProps) => {
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
     const day = now.getDate();
-    const dateStr = `${year}-${month <= 9 ? "0" + month : month}-${
-      day <= 9 ? "0" + day : day
-    }`;
+    const dateStr = `${year}-${month <= 9 ? "0" + month : month}-${day <= 9 ? "0" + day : day
+      }`;
     const modeLabel = stateRef.current.mode === "ask" ? "Reading" : "Chat";
     const bookName = currentBook?.name || "Unknown";
     const exportData = {
@@ -721,341 +592,336 @@ const PopupAssist = (props: PopupAssistProps) => {
     }, 100);
   };
   return (
-      <div className="dict-container">
+    <div className="dict-container">
+      <div
+        className="dict-service-container"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "calc(100% - 50px)",
+          top: "20px",
+          flexWrap: props.isDockedRight ? "wrap" : "nowrap",
+        }}
+      >
         <div
-          className="dict-service-container"
           style={{
             display: "flex",
-            justifyContent: "space-between",
             alignItems: "center",
-            width: "calc(100% - 50px)",
-            top: "20px",
-            flexWrap: props.isDockedRight ? "wrap" : "nowrap",
+            justifyContent: props.isDockedRight
+              ? "space-between"
+              : "flex-start",
+            flexShrink: 0,
+            width: props.isDockedRight ? "100%" : undefined,
+            marginTop: props.isDockedRight ? "10px" : "0px",
           }}
         >
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: props.isDockedRight
-                ? "space-between"
-                : "flex-start",
-              flexShrink: 0,
-              width: props.isDockedRight ? "100%" : undefined,
-              marginTop: props.isDockedRight ? "10px" : "0px",
+            className={
+              state.mode === "ask"
+                ? "trans-service-selector"
+                : "trans-service-selector-inactive"
+            }
+            onClick={() => {
+              mergeState({ isAddNew: false, mode: "ask" });
+              shouldScrollToLatest.current = true;
             }}
+            style={{ width: props.isDockedRight ? "50%" : undefined }}
           >
-            <div
-              className={
-                state.mode === "ask"
-                  ? "trans-service-selector"
-                  : "trans-service-selector-inactive"
-              }
-              onClick={() => {
-                mergeState({ isAddNew: false, mode: "ask" });
-                shouldScrollToLatest.current = true;
-              }}
-              style={{ width: props.isDockedRight ? "50%" : undefined }}
-            >
-              <span className={`icon-bookmark trans-icon`}></span>
-              {t("Reading Assistant")}
-            </div>
-            <div
-              className={
-                state.mode === "chat"
-                  ? "trans-service-selector"
-                  : "trans-service-selector-inactive"
-              }
-              onClick={() => {
-                mergeState({ isAddNew: false, mode: "chat" });
-                shouldScrollToLatest.current = true;
-              }}
-              style={{
-                width: props.isDockedRight ? "50%" : undefined,
-                marginRight: props.isDockedRight ? "0px" : "10px",
-              }}
-            >
-              <span className={`icon-idea trans-icon`}></span>
-              {t("Chat Assistant")}
-            </div>
+            <span className={`icon-bookmark trans-icon`}></span>
+            {t("Reading Assistant")}
           </div>
-
           <div
+            className={
+              state.mode === "chat"
+                ? "trans-service-selector"
+                : "trans-service-selector-inactive"
+            }
+            onClick={() => {
+              mergeState({ isAddNew: false, mode: "chat" });
+              shouldScrollToLatest.current = true;
+            }}
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              width: props.isDockedRight ? "100%" : undefined,
-              justifyContent: props.isDockedRight
-                ? "space-between"
-                : undefined,
-              marginTop: props.isDockedRight ? "10px" : "0px",
+              width: props.isDockedRight ? "50%" : undefined,
+              marginRight: props.isDockedRight ? "0px" : "10px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <div
-                className="popup-assist-export-button"
-                style={{ fontSize: 18 }}
-                onClick={handleDeleteChatHistory}
-              >
-                <span
-                  data-tooltip-id="my-tooltip"
-                  data-tooltip-content={t("Clear chat history")}
-                >
-                  <span className="icon-trash-line"></span>
-                </span>
-              </div>
-              <div
-                className="popup-assist-export-button"
-                onClick={handleExportChatHistory}
-              >
-                <span
-                  data-tooltip-id="my-tooltip"
-                  data-tooltip-content={t("Export chat history")}
-                >
-                  <span className="icon-share"></span>
-                </span>
-              </div>
-            </div>
-
-            <select
-              className="dict-service-selector"
-              style={{
-                margin: 0,
-                color: "#f16464",
-                width: "150px",
-              }}
-              value={state.aiService}
-              onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
-                if (event.target.value === "add-new") {
-                  handleOpenMenu(false);
-                  handleMenuMode("");
-                  handleSetting(true);
-                  handleSettingMode("ai");
-                  return;
-                }
-                handleChangeAiService(event.target.value);
-              }}
-            >
-              <option
-                value={""}
-                key={"select"}
-                className="add-dialog-shelf-list-option"
-              >
-                {t("Please select")}
-              </option>
-              {plugins
-                .filter((item) => item.type === "assistant")
-                .map((item) => {
-                  return (
-                    <option
-                      value={item.key}
-                      key={item.key}
-                      className="add-dialog-shelf-list-option"
-                    >
-                      {t(item.displayName)}
-                      {item.key === "official-ai-assistant-plugin" && (
-                        <span style={{ fontSize: "13px", color: "#f16464" }}>
-                          {" "}
-                          (Pro)
-                        </span>
-                      )}
-                    </option>
-                  );
-                })}
-              <option
-                value={"add-new"}
-                key={"add-new"}
-                className="add-dialog-shelf-list-option"
-              >
-                {t("Add new plugin")}
-              </option>
-            </select>
+            <span className={`icon-idea trans-icon`}></span>
+            {t("Chat Assistant")}
           </div>
         </div>
 
-        {state.isAddNew && (
-          <div
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            width: props.isDockedRight ? "100%" : undefined,
+            justifyContent: props.isDockedRight
+              ? "space-between"
+              : undefined,
+            marginTop: props.isDockedRight ? "10px" : "0px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <div
+              className="popup-assist-export-button"
+              style={{ fontSize: 18 }}
+              onClick={handleDeleteChatHistory}
+            >
+              <span
+                data-tooltip-id="my-tooltip"
+                data-tooltip-content={t("Clear chat history")}
+              >
+                <span className="icon-trash-line"></span>
+              </span>
+            </div>
+            <div
+              className="popup-assist-export-button"
+              onClick={handleExportChatHistory}
+            >
+              <span
+                data-tooltip-id="my-tooltip"
+                data-tooltip-content={t("Export chat history")}
+              >
+                <span className="icon-share"></span>
+              </span>
+            </div>
+          </div>
+
+          <select
+            className="dict-service-selector"
             style={{
-              marginTop: "150px",
-              textAlign: "center",
-              fontSize: "17px",
+              margin: 0,
               color: "#f16464",
+              width: "150px",
             }}
-          >
-            <span
-              style={{
-                textDecoration: "underline",
-                cursor: "pointer",
-                textAlign: "center",
-              }}
-              onClick={() => {
+            value={state.aiService}
+            onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+              if (event.target.value === "add-new") {
                 handleOpenMenu(false);
                 handleMenuMode("");
                 handleSetting(true);
                 handleSettingMode("ai");
-              }}
+                return;
+              }
+              handleChangeAiService(event.target.value);
+            }}
+          >
+            <option
+              value={""}
+              key={"select"}
+              className="add-dialog-shelf-list-option"
             >
-              <Trans>Add new plugin</Trans>
-            </span>
-          </div>
-        )}
-        {!state.isAddNew && (
-          <>
+              {t("Please select")}
+            </option>
+            {plugins
+              .filter((item) => item.type === "assistant")
+              .map((item) => {
+                return (
+                  <option
+                    value={item.key}
+                    key={item.key}
+                    className="add-dialog-shelf-list-option"
+                  >
+                    {t(item.displayName)}
+                    {false}
+                  </option>
+                );
+              })}
+            <option
+              value={"add-new"}
+              key={"add-new"}
+              className="add-dialog-shelf-list-option"
+            >
+              {t("Add new plugin")}
+            </option>
+          </select>
+        </div>
+      </div>
+
+      {state.isAddNew && (
+        <div
+          style={{
+            marginTop: "150px",
+            textAlign: "center",
+            fontSize: "17px",
+            color: "#f16464",
+          }}
+        >
+          <span
+            style={{
+              textDecoration: "underline",
+              cursor: "pointer",
+              textAlign: "center",
+            }}
+            onClick={() => {
+              handleOpenMenu(false);
+              handleMenuMode("");
+              handleSetting(true);
+              handleSettingMode("ai");
+            }}
+          >
+            <Trans>Add new plugin</Trans>
+          </span>
+        </div>
+      )}
+      {!state.isAddNew && (
+        <>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              height: "100%",
+              paddingTop: props.isDockedRight ? "100px" : "60px",
+              paddingBottom: "20px",
+              boxSizing: "border-box",
+            }}
+          >
+            <div
+              className="dict-text-box"
+              style={{
+                flex: 1,
+                marginTop: "0px",
+                width: "calc(100% + 20px)",
+                height: undefined,
+                paddingBottom: "0px",
+                paddingLeft: "0px",
+                paddingRight: "20px",
+              }}
+              ref={chatBoxRef}
+            >
+              {handleRenderHistoryMessage(
+                state.mode === "ask"
+                  ? state.askHistory
+                  : state.chatHistory
+              )}
+              {state.isWaiting ? (
+                <div
+                  className="popup-message-assistant"
+                  style={{ float: "left" }}
+                >
+                  <span
+                    className="icon-loading popup-assistant-loading"
+                    style={{
+                      marginRight: "10px",
+                      marginTop: "5px",
+                    }}
+                  ></span>
+                  <span>{t("Thinking, please wait...")}</span>
+                </div>
+              ) : (state.mode === "ask"
+                ? state.askHistory
+                : state.chatHistory
+              ).length > 0 ? (
+                <div className="popup-message-assistant">
+                  {Parser(
+                    sanitizeUnsafeHtml(
+                      marked.parse(
+                        state.answer ? state.answer : ""
+                      ) + "<address></address>"
+                    ) || " ",
+                    {
+                      replace: (_domNode) => { },
+                    }
+                  )}
+                </div>
+              ) : (
+                <div className="popup-message-assistant">
+                  {state.mode === "ask"
+                    ? t(
+                      "Hi there! What questions do you have about this chapter?"
+                    )
+                    : t(
+                      "Hi there! I'm happy to help with any questions about reading or learning"
+                    )}
+                </div>
+              )}
+            </div>
             <div
               style={{
-                display: "flex",
-                flexDirection: "column",
-                height: "100%",
-                paddingTop: props.isDockedRight ? "100px" : "60px",
-                paddingBottom: "20px",
-                boxSizing: "border-box",
+                marginLeft: "-25px",
+                marginRight: "-25px",
+                marginBottom: "0px",
+                padding: "0px 25px",
               }}
             >
-              <div
-                className="dict-text-box"
-                style={{
-                  flex: 1,
-                  marginTop: "0px",
-                  width: "calc(100% + 20px)",
-                  height: undefined,
-                  paddingBottom: "0px",
-                  paddingLeft: "0px",
-                  paddingRight: "20px",
-                }}
-                ref={chatBoxRef}
-              >
-                {handleRenderHistoryMessage(
-                  state.mode === "ask"
-                    ? state.askHistory
-                    : state.chatHistory
-                )}
-                {state.isWaiting ? (
-                  <div
-                    className="popup-message-assistant"
-                    style={{ float: "left" }}
-                  >
-                    <span
-                      className="icon-loading popup-assistant-loading"
-                      style={{
-                        marginRight: "10px",
-                        marginTop: "5px",
-                      }}
-                    ></span>
-                    <span>{t("Thinking, please wait...")}</span>
-                  </div>
-                ) : (state.mode === "ask"
-                    ? state.askHistory
-                    : state.chatHistory
-                  ).length > 0 ? (
-                  <div className="popup-message-assistant">
-                    {Parser(
-                      sanitizeUnsafeHtml(
-                        marked.parse(
-                          state.answer ? state.answer : ""
-                        ) + "<address></address>"
-                      ) || " ",
-                      {
-                        replace: (_domNode) => {},
-                      }
-                    )}
-                  </div>
-                ) : (
-                  <div className="popup-message-assistant">
-                    {state.mode === "ask"
-                      ? t(
-                          "Hi there! What questions do you have about this chapter?"
-                        )
-                      : t(
-                          "Hi there! I'm happy to help with any questions about reading or learning"
-                        )}
-                  </div>
-                )}
+              <div className="popup-assist-shortcut-container">
+                {sampleQuestion
+                  .filter((item) => item.mode === state.mode)
+                  .map((item) => {
+                    return (
+                      <div
+                        className="popup-assist-shortcut"
+                        onClick={() => {
+                          handleNewQuestion(item.question);
+                        }}
+                      >
+                        {item.emoji + " " + t(item.question)}
+                      </div>
+                    );
+                  })}
               </div>
+
               <div
                 style={{
-                  marginLeft: "-25px",
-                  marginRight: "-25px",
-                  marginBottom: "0px",
-                  padding: "0px 25px",
+                  display: "flex",
+                  alignItems: "flex-end",
+                  justifyContent: "space-between",
                 }}
               >
-                <div className="popup-assist-shortcut-container">
-                  {sampleQuestion
-                    .filter((item) => item.mode === state.mode)
-                    .map((item) => {
-                      return (
-                        <div
-                          className="popup-assist-shortcut"
-                          onClick={() => {
-                            handleNewQuestion(item.question);
-                          }}
-                        >
-                          {item.emoji + " " + t(item.question)}
-                        </div>
-                      );
-                    })}
-                </div>
-
-                <div
+                <textarea
+                  ref={textareaRef}
+                  name="url"
+                  placeholder={t(
+                    state.mode === "ask"
+                      ? "Ask anything about this chapter"
+                      : "Ask anything about reading or learning"
+                  )}
+                  id="trans-add-content-box"
+                  className="trans-add-content-box"
                   style={{
-                    display: "flex",
-                    alignItems: "flex-end",
-                    justifyContent: "space-between",
+                    height: "40px",
+                    resize: "none",
+                    overflowY: "hidden",
+                    marginRight: "10px",
+                    marginBottom: "0px",
                   }}
+                  onKeyDown={(
+                    event: React.KeyboardEvent<HTMLTextAreaElement>
+                  ) => {
+                    if (
+                      event.key === "Enter" &&
+                      (event.ctrlKey || event.metaKey) &&
+                      !(event.nativeEvent as any).isComposing
+                    ) {
+                      event.preventDefault();
+                      handleSendQuestion();
+                    }
+                  }}
+                  onContextMenu={() => {
+                    handleContextMenu("trans-add-content-box");
+                  }}
+                  value={state.inputQuestion}
+                  onChange={(
+                    event: React.ChangeEvent<HTMLTextAreaElement>
+                  ) => {
+                    mergeState({ inputQuestion: event.target.value });
+                    runAfterUpdate(autoResizeTextarea);
+                  }}
+                />
+                <div
+                  className="popup-assistant-send-button"
+                  onClick={handleSendQuestion}
                 >
-                  <textarea
-                    ref={textareaRef}
-                    name="url"
-                    placeholder={t(
-                      state.mode === "ask"
-                        ? "Ask anything about this chapter"
-                        : "Ask anything about reading or learning"
-                    )}
-                    id="trans-add-content-box"
-                    className="trans-add-content-box"
-                    style={{
-                      height: "40px",
-                      resize: "none",
-                      overflowY: "hidden",
-                      marginRight: "10px",
-                      marginBottom: "0px",
-                    }}
-                    onKeyDown={(
-                      event: React.KeyboardEvent<HTMLTextAreaElement>
-                    ) => {
-                      if (
-                        event.key === "Enter" &&
-                        (event.ctrlKey || event.metaKey) &&
-                        !(event.nativeEvent as any).isComposing
-                      ) {
-                        event.preventDefault();
-                        handleSendQuestion();
-                      }
-                    }}
-                    onContextMenu={() => {
-                      handleContextMenu("trans-add-content-box");
-                    }}
-                    value={state.inputQuestion}
-                    onChange={(
-                      event: React.ChangeEvent<HTMLTextAreaElement>
-                    ) => {
-                      mergeState({ inputQuestion: event.target.value });
-                      runAfterUpdate(autoResizeTextarea);
-                    }}
-                  />
-                  <div
-                    className="popup-assistant-send-button"
-                    onClick={handleSendQuestion}
-                  >
-                    {t("Send")}
-                  </div>
+                  {t("Send")}
                 </div>
               </div>
             </div>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 };
 export default PopupAssist;

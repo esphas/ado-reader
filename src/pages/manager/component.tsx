@@ -51,7 +51,6 @@ const Manager = () => {
   const isShowPopupNote = useAppStore((s) => s.manager.isShowPopupNote);
   const importBookFunc = useAppStore((s) => s.book.importBookFunc);
   const cloudSyncFunc = useAppStore((s) => s.book.cloudSyncFunc);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const isSettingOpen = useAppStore((s) => s.manager.isSettingOpen);
   const isOpenImportDialog = useAppStore((s) => s.backupPage.isOpenImportDialog);
   const isOpenOPDSDialog = useAppStore((s) => s.backupPage.isOpenOPDSDialog);
@@ -61,8 +60,6 @@ const Manager = () => {
   const isOpenSortShelfDialog = useAppStore(
     (s) => s.backupPage.isOpenSortShelfDialog
   );
-  const isShowNew = useAppStore((s) => s.manager.isShowNew);
-  const isShowSupport = useAppStore((s) => s.manager.isShowSupport);
   const isSelectBook = useAppStore((s) => s.manager.isSelectBook);
   const isOpenDeleteDialog = useAppStore((s) => s.book.isOpenDeleteDialog);
   const isOpenActionDialog = useAppStore((s) => s.book.isOpenActionDialog);
@@ -109,8 +106,6 @@ const Manager = () => {
   const handleSelectedBooks = useAppStore((s) => s.handleSelectedBooks);
   const handleDetailDialog = useAppStore((s) => s.handleDetailDialog);
   const handleLoadingDialog = useAppStore((s) => s.handleLoadingDialog);
-  const handleNewDialog = useAppStore((s) => s.handleNewDialog);
-  const handleShowSupport = useAppStore((s) => s.handleShowSupport);
   const handleLocalFileDialog = useAppStore((s) => s.handleLocalFileDialog);
   const handleImportDialog = useAppStore((s) => s.handleImportDialog);
   const handleOPDSDialog = useAppStore((s) => s.handleOPDSDialog);
@@ -222,8 +217,6 @@ const Manager = () => {
     isOpenOPDSDialog ||
     isOpenAutoImportDialog ||
     isOpenSortShelfDialog ||
-    isShowNew ||
-    isShowSupport ||
     isOpenDeleteDialog ||
     isOpenDissolveDialog ||
     isOpenEditDialog ||
@@ -411,10 +404,6 @@ const Manager = () => {
           handleAddDialog(false);
           handleDetailDialog(false);
           handleLoadingDialog(false);
-          if (!isAuthed) {
-            handleNewDialog(false);
-            handleShowSupport(false);
-          }
           handleLocalFileDialog(false);
           handleImportDialog(false);
           handleOPDSDialog(false);

@@ -29,7 +29,6 @@ import {
   updateDiscordPresence,
   clearDiscordPresence,
 } from "../../utils/reader/discordRPC";
-import SupportDialog from "../../components/dialogs/supportDialog";
 import ReaderTopToolbar from "../../components/readerTopToolbar";
 import {
   READER_DIALOG_CLOSE_EVENT,
@@ -117,10 +116,8 @@ const Reader = () => {
   const handlePdfCropDialog = useAppStore((s) => s.handlePdfCropDialog);
   const handleStudyLangDialog = useAppStore((s) => s.handleStudyLangDialog);
   const handleAssistReadDialog = useAppStore((s) => s.handleAssistReadDialog);
-  const handleFetchAuthed = useAppStore((s) => s.handleFetchAuthed);
   const handleSpeechDialog = useAppStore((s) => s.handleSpeechDialog);
   const handleAnnotationDialog = useAppStore((s) => s.handleAnnotationDialog);
-  const handleFetchUserInfo = useAppStore((s) => s.handleFetchUserInfo);
   const handleBackgroundColor = useAppStore((s) => s.handleBackgroundColor);
   const { t } = useTranslation();
   const currentProps = {
@@ -152,10 +149,8 @@ const Reader = () => {
     handlePdfCropDialog,
     handleStudyLangDialog,
     handleAssistReadDialog,
-    handleFetchAuthed,
     handleSpeechDialog,
     handleAnnotationDialog,
-    handleFetchUserInfo,
     handleBackgroundColor,
   };
   const propsRef = useLatest(currentProps);
@@ -454,18 +449,6 @@ const Reader = () => {
         window.currentBookKey = "";
       }
       propsRef.current.handleFetchBooks();
-      propsRef.current.handleFetchAuthed();
-      if (
-        key &&
-        ConfigService.getAllListConfig("convertPDFBooks").includes(key) &&
-        ConfigService.getReaderConfig(
-          propsRef.current.currentBook?.description?.indexOf("scanned") > -1
-            ? "scannedOcrEngine"
-            : "textOcrEngine"
-        ) === "official-ai-ocr"
-      ) {
-        await propsRef.current.handleFetchUserInfo();
-      }
       DatabaseService.getRecord(key, "books").then((book: Book | null) => {
         book = book || JSON.parse(ConfigService.getItem("tempBook") || "{}");
         if (!book) return;
@@ -863,7 +846,6 @@ const Reader = () => {
         </KeepMounted>
       </div>
       {isAnnotationOpen && <AnnotationDialog />}
-      <SupportDialog />
       {isOpenPopupOptionDialog && (
         <>
           <PopupOptionDialog />

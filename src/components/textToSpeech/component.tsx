@@ -22,8 +22,8 @@ import TTSUtil from "../../utils/reader/ttsUtil";
 import { getTextRules } from "../../utils/common";
 import "./textToSpeech.css";
 import SwitchRow from "../readerSettings/switchRow";
-import { fetchUserInfo } from "../../utils/request/user";
-import { getSplitSentence } from "../../utils/request/reader";
+
+
 import { Howl } from "howler";
 import { useAppStore } from "../../store/useAppStore";
 
@@ -53,7 +53,7 @@ const TextToSpeech = () => {
   const isReading = useAppStore((s) => s.book.isReading);
   const plugins = useAppStore((s) => s.manager.plugins);
   const readerMode = useAppStore((s) => s.reader.readerMode);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
+
   const speechStartText = useAppStore((s) => s.reader.speechStartText);
   const isSpeechAutoStart = useAppStore((s) => s.reader.isSpeechAutoStart);
   const handleSetting = useAppStore((s) => s.handleSetting);
@@ -70,9 +70,7 @@ const TextToSpeech = () => {
     voiceList: {},
     voiceLocale:
       ConfigService.getReaderConfig("voiceLocale") || navigator.language,
-    multiRoleEnabled: ConfigService.getAllListConfig(
-      "multiRoleVoiceBooks"
-    ).includes(currentBook?.key),
+    multiRoleEnabled: false, // TODO: self-hosted role analysis.
     multiRoleVoiceType:
       ConfigService.getReaderConfig("multiRoleVoiceType") || "system",
     multiRoleNarratorVoice:
@@ -110,8 +108,8 @@ const TextToSpeech = () => {
     const partial =
       typeof patch === "function"
         ? (patch as (prev: TextToSpeechState) => Partial<TextToSpeechState>)(
-            prev
-          )
+          prev
+        )
         : patch;
     const next = { ...prev, ...partial };
     stateRef.current = next;
@@ -177,9 +175,7 @@ const TextToSpeech = () => {
           ...customVoicesRef.current,
         ];
       } else {
-        customVoicesRef.current = getAllVoices(
-          plugins.filter((item) => item.key === "official-ai-voice-plugin")
-        );
+        customVoicesRef.current = [];
         voicesRef.current = [
           ...nativeVoicesRef.current,
           ...customVoicesRef.current,
@@ -219,11 +215,9 @@ const TextToSpeech = () => {
             ConfigService.setReaderConfig("voiceEngine", "system");
           }
         }
-        if (!voiceName && !voiceEngine && voicesRef.current.length > 0) {
+        if (((!voiceName && !voiceEngine) || voiceEngine?.startsWith("official-")) && voicesRef.current.length > 0) {
           let defaultVoice =
-            voicesRef.current.find(
-              (item: any) => item.plugin !== "official-ai-voice-plugin"
-            ) || voicesRef.current[0];
+            voicesRef.current[0];
           ConfigService.setReaderConfig("voiceName", defaultVoice.name);
           ConfigService.setReaderConfig(
             "voiceEngine",
@@ -301,13 +295,8 @@ const TextToSpeech = () => {
   };
   const handleMultiRoleToggle = (enabled: boolean) => {
     if (enabled) {
-      if (!isAuthed) {
-        toast(t("Please upgrade to Pro to use this feature"));
-        handleSetting(true);
-        handleSettingMode("account");
-        return;
-      }
-      ConfigService.setListConfig(currentBook.key, "multiRoleVoiceBooks");
+      toast(t("TODO: Multi-role speech awaits self-hosted AI support"));
+      return;
     } else {
       ConfigService.deleteListConfig(currentBook.key, "multiRoleVoiceBooks");
     }
@@ -370,25 +359,7 @@ const TextToSpeech = () => {
       return;
     }
 
-    if (engine === "official-ai-voice-plugin") {
-      if (!isAuthed) {
-        toast(t("Please upgrade to Pro to use this feature"));
-        return;
-      }
-      if (voice.preview) {
-        previewPlayerRef.current = new Howl({
-          src: [voice.preview],
-          format: [getFormatFromAudioPath(voice.preview)],
-          html5: true,
-          onloaderror: () => {
-            toast.error(t("Audio loading failed, stopped playback"));
-          },
-        });
-        previewPlayerRef.current.play();
-        return;
-      }
-      await fetchUserInfo();
-    }
+
 
     const plugin = plugins.find((item) => item.key === engine);
     if (!plugin) {
@@ -405,10 +376,8 @@ const TextToSpeech = () => {
     const audioPath = await TTSUtil.getAudioPath(
       previewText,
       speed * 100 - 100,
-      engine,
       plugin,
-      pluginVoice,
-      true
+      pluginVoice
     );
     if (!audioPath) {
       toast.error(t("Audio loading failed, stopped playback"));
@@ -450,16 +419,11 @@ const TextToSpeech = () => {
 
     if (voiceType === "system") {
       return voiceList.filter((item: any) => item.plugin === "system");
-    } else if (voiceType === "official-ai-voice-plugin") {
-      return voiceList.filter(
-        (item: any) => item.plugin === "official-ai-voice-plugin"
-      );
     } else if (voiceType === "custom") {
       return voiceList.filter(
         (item: any) =>
           item.plugin &&
-          item.plugin !== "system" &&
-          item.plugin !== "official-ai-voice-plugin"
+          item.plugin !== "system"
       );
     }
     return voiceList;
@@ -482,31 +446,7 @@ const TextToSpeech = () => {
       .join(" - ");
   };
   const renderVoiceLabel = (item: any) => {
-    if (item.plugin === "official-ai-voice-plugin") {
-      const quotaTimes =
-        !item.isFree && !item.isLimitedFree
-          ? item.provider === "Azure"
-            ? 15
-            : item.provider === "HeyGen"
-              ? 5
-              : 0
-          : 0;
-      return [
-        item.provider,
-        item.isFree
-          ? t("Free voice")
-          : item.isLimitedFree
-            ? t("Limited free")
-            : "",
-        item.displayName || item.name,
-        item.gender === "female" ? t("Female voice") : t("Male voice"),
-        quotaTimes
-          ? t("{{times}}x quota consumption", { times: quotaTimes })
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" - ");
-    }
+
     return localizeVoiceGender(item, String(item.displayName || item.name));
   };
   const handleStartAudio = async () => {
@@ -524,19 +464,8 @@ const TextToSpeech = () => {
       );
       return;
     }
-    if (isAuthed && ConfigService.getReaderConfig("voiceEngine") !== "system") {
-      toast.loading(t("Loading audio, please wait..."), {
-        id: "tts-load",
-      });
-      await fetchUserInfo();
-    }
-    if (
-      ConfigService.getReaderConfig("voiceEngine") ===
-        "official-ai-voice-plugin" &&
-      !isAuthed
-    ) {
-      ConfigService.setReaderConfig("voiceEngine", "system");
-    }
+
+
     // 每次开始朗读前刷新文本规则（replace / delete）
     TTSUtil.setTextRules(getTextRules(currentBook?.key));
     handleStartSpeech();
@@ -622,10 +551,7 @@ const TextToSpeech = () => {
     const currentIndex = stateRef.current.currentIndex;
 
     // 鉴权检查（AI 语音）
-    if (newVoiceEngine === "official-ai-voice-plugin" && !isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      return;
-    }
+
 
     // 停止系统语音
     window.speechSynthesis && window.speechSynthesis.cancel();
@@ -642,12 +568,7 @@ const TextToSpeech = () => {
     TTSUtil.setAudioPaths();
 
     // AI 语音需要刷新用户信息
-    if (isAuthed && newVoiceEngine !== "system") {
-      toast.loading(t("Loading audio, please wait..."), {
-        id: "tts-load",
-      });
-      await fetchUserInfo();
-    }
+
 
     // 非多角色模式下，将 nodeList 所有节点更新为新语音
     if (!stateRef.current.multiRoleEnabled) {
@@ -707,121 +628,22 @@ const TextToSpeech = () => {
       nodeTextList = nodeTextList.slice(speechStartIndex);
     }
     clearSpeechStartState();
-    if (!stateRef.current.multiRoleEnabled || !isAuthed) {
-      nodeList = nodeTextList.map((text: string) => {
-        return {
-          text,
-          voiceName: ConfigService.getReaderConfig("voiceName"),
-          voiceEngine: ConfigService.getReaderConfig("voiceEngine"),
-        };
-      });
-    } else {
-      // 多角色朗读的所有角色统一使用 multiRoleVoiceType 约束的引擎类型，
-      // 并校验 voice/engine 组合在声音列表中真实存在（自动修复遗留的混合组合）
-      const voiceType =
-        ConfigService.getReaderConfig("multiRoleVoiceType") || "";
-      const resolveVoice = (voiceName: string, voiceEngine: string) => {
-        if (!voiceName) return null;
-        const matched =
-          getVoiceByNameAndEngine(voiceName, voiceEngine) ||
-          voicesRef.current.find((item: any) => item.name === voiceName);
-        if (!matched) return null;
-        const matchedEngine = matched.plugin || "system";
-        if (
-          voiceType === "" ||
-          (voiceType === "custom"
-            ? matchedEngine !== "system" &&
-              matchedEngine !== "official-ai-voice-plugin"
-            : matchedEngine === voiceType)
-        ) {
-          return { voiceName, voiceEngine: matchedEngine };
-        }
-        return null;
-      };
-      const globalVoice = resolveVoice(
-        ConfigService.getReaderConfig("voiceName"),
-        ConfigService.getReaderConfig("voiceEngine") || "system"
-      );
-      const narratorVoiceInfo =
-        resolveVoice(
-          stateRef.current.multiRoleNarratorVoice,
-          stateRef.current.multiRoleNarratorEngine || "system"
-        ) || globalVoice;
-      if (voiceType !== "" && voiceType !== "system" && !narratorVoiceInfo) {
-        // AI/自定义类型下没有任何可用声音时，回退到全局单语音朗读
-        nodeList = nodeTextList.map((text: string) => {
-          return {
-            text,
-            voiceName: ConfigService.getReaderConfig("voiceName"),
-            voiceEngine: ConfigService.getReaderConfig("voiceEngine"),
-          };
-        });
-        return nodeList;
-      }
-      toast.loading(t("Analyzing roles, please wait..."), {
-        id: "tts-load",
-      });
-      if (nodeTextList.join("").length > 50000) {
-        toast.error(t("The text is too long to analyze"), {
-          id: "tts-load",
-        });
-        setState({ isAudioOn: false });
-        return [];
-      }
-      let splitTextList = rawNodeList.flatMap((texts, index) =>
-        texts.map((text) => ({ text, index: index }))
-      );
-      let res = await getSplitSentence(splitTextList);
-      toast.dismiss("tts-load");
 
-      const narratorVoice = narratorVoiceInfo || {
-        voiceName: "",
-        voiceEngine: "system",
+    nodeList = nodeTextList.map((text: string) => {
+      return {
+        text,
+        voiceName: ConfigService.getReaderConfig("voiceName"),
+        voiceEngine: ConfigService.getReaderConfig("voiceEngine"),
       };
-      const maleVoice =
-        resolveVoice(
-          stateRef.current.multiRoleMaleVoice,
-          stateRef.current.multiRoleMaleEngine || "system"
-        ) || narratorVoice;
-      const femaleVoice =
-        resolveVoice(
-          stateRef.current.multiRoleFemaleVoice,
-          stateRef.current.multiRoleFemaleEngine || "system"
-        ) || narratorVoice;
-      const childVoice =
-        resolveVoice(
-          stateRef.current.multiRoleChildVoice,
-          stateRef.current.multiRoleChildEngine || "system"
-        ) || narratorVoice;
-      if (res && res.data && res.data.sentences) {
-        nodeList = res.data.sentences.map((item: any) => {
-          let voice = narratorVoice;
-          if (item.role === "male") {
-            voice = maleVoice;
-          } else if (item.role === "female") {
-            voice = femaleVoice;
-          } else if (item.role === "child") {
-            voice = childVoice;
-          }
-          return {
-            text: item.text,
-            voiceName: voice.voiceName,
-            voiceEngine: voice.voiceEngine,
-          };
-        });
-      } else {
-        toast.error(t("Analysis failed"));
-        setState({ isAudioOn: false });
-        return [];
-      }
-    }
+    });
+
 
     if (nodeList.length === 0) {
       if (isReadingRawPDF(currentBook)) {
         let currentPosition = htmlBook.rendition.getPosition();
         await htmlBook.rendition.goToChapterIndex(
           parseInt(currentPosition.chapterDocIndex) +
-            (readerMode === "double" ? 2 : 1)
+          (readerMode === "double" ? 2 : 1)
         );
       } else {
         await htmlBook.rendition.next();
@@ -837,7 +659,7 @@ const TextToSpeech = () => {
       TTSUtil.setAudioPaths();
     }
 
-    for (let index = nodeIndex; index < nodeListRef.current.length; index++) {
+    for (let index = nodeIndex;index < nodeListRef.current.length;index++) {
       if (stateRef.current.isPaused || !stateRef.current.isAudioOn) return;
       setState({ currentIndex: index });
       let node = nodeListRef.current[index];
@@ -852,9 +674,7 @@ const TextToSpeech = () => {
           speed * 100 - 100,
           plugins,
           nodeListRef.current,
-          10,
-          true,
-          node.voiceEngine === "official-ai-voice-plugin"
+          10
         );
         toast.dismiss("tts-load");
         if (result === "error") {
@@ -874,9 +694,7 @@ const TextToSpeech = () => {
         speed * 100 - 100,
         plugins,
         nodeListRef.current,
-        20,
-        false,
-        node.voiceEngine === "official-ai-voice-plugin"
+        20
       );
       let res = await handleSpeech(index);
       if (res === "error") {
@@ -910,7 +728,7 @@ const TextToSpeech = () => {
           let currentPosition = htmlBook.rendition.getPosition();
           await htmlBook.rendition.goToChapterIndex(
             parseInt(currentPosition.chapterDocIndex) +
-              (readerMode === "double" ? 2 : 1)
+            (readerMode === "double" ? 2 : 1)
           );
         } else {
           if (index === nodeListRef.current.length - 1) {
@@ -983,7 +801,7 @@ const TextToSpeech = () => {
           let currentPosition = htmlBook.rendition.getPosition();
           await htmlBook.rendition.goToChapterIndex(
             parseInt(currentPosition.chapterDocIndex) +
-              (readerMode === "double" ? 2 : 1)
+            (readerMode === "double" ? 2 : 1)
           );
         } else {
           if (index === nodeListRef.current.length - 1) {
@@ -1294,46 +1112,10 @@ const TextToSpeech = () => {
                 return;
               }
               const newEngine = voice.plugin || "system";
-              if (newEngine === "official-ai-voice-plugin" && !isAuthed) {
-                toast(t("Please upgrade to Pro to use this feature"));
-                handleSetting(true);
-                handleSettingMode("account");
-                return;
-              }
+
               ConfigService.setReaderConfig("voiceName", voiceName);
               ConfigService.setReaderConfig("voiceEngine", newEngine);
-              if (
-                voice.plugin === "official-ai-voice-plugin" &&
-                !voice.isFree &&
-                !voice.isLimitedFree &&
-                event.target.value.indexOf("Neural") > -1
-              ) {
-                toast(
-                  t(
-                    "Due to the high cost of Azure TTS voices, this voice will consume 15 times of your daily quota than normal voice"
-                  ),
-                  {
-                    duration: 8000,
-                    id: "costWarning",
-                  }
-                );
-              }
-              if (
-                voice.plugin === "official-ai-voice-plugin" &&
-                !voice.isFree &&
-                !voice.isLimitedFree &&
-                voice.provider === "HeyGen"
-              ) {
-                toast(
-                  t(
-                    "Due to the high cost of HeyGen voices, this voice will consume 5 times of your daily quota than normal voice"
-                  ),
-                  {
-                    duration: 8000,
-                    id: "costWarning",
-                  }
-                );
-              }
+
               toast.success(t("Setup successful"));
               if (stateRef.current.isAudioOn) {
                 handleVoiceSwitch(voiceName, newEngine, previousEngine);
@@ -1409,7 +1191,7 @@ const TextToSpeech = () => {
           title={
             <>
               <Trans>Multi-role speech</Trans>
-              <span style={{ fontSize: "13px", color: "#f16464" }}> (Pro)</span>
+
             </>
           }
           titleStyle={{ width: "calc(100% - 50px)" }}
@@ -1487,12 +1269,7 @@ const TextToSpeech = () => {
                 <option value="system" className="lang-setting-option">
                   {t("System voice")}
                 </option>
-                <option
-                  value="official-ai-voice-plugin"
-                  className="lang-setting-option"
-                >
-                  {t("Official Voice")}
-                </option>
+
                 <option value="custom" className="lang-setting-option">
                   {t("Custom voice")}
                 </option>
@@ -1515,9 +1292,9 @@ const TextToSpeech = () => {
                 value={
                   stateRef.current.multiRoleNarratorVoice
                     ? [
-                        stateRef.current.multiRoleNarratorVoice,
-                        stateRef.current.multiRoleNarratorEngine,
-                      ].join("#")
+                      stateRef.current.multiRoleNarratorVoice,
+                      stateRef.current.multiRoleNarratorEngine,
+                    ].join("#")
                     : ""
                 }
                 onChange={(event) => {
@@ -1571,9 +1348,9 @@ const TextToSpeech = () => {
                 value={
                   stateRef.current.multiRoleMaleVoice
                     ? [
-                        stateRef.current.multiRoleMaleVoice,
-                        stateRef.current.multiRoleMaleEngine,
-                      ].join("#")
+                      stateRef.current.multiRoleMaleVoice,
+                      stateRef.current.multiRoleMaleEngine,
+                    ].join("#")
                     : ""
                 }
                 onChange={(event) => {
@@ -1627,9 +1404,9 @@ const TextToSpeech = () => {
                 value={
                   stateRef.current.multiRoleFemaleVoice
                     ? [
-                        stateRef.current.multiRoleFemaleVoice,
-                        stateRef.current.multiRoleFemaleEngine,
-                      ].join("#")
+                      stateRef.current.multiRoleFemaleVoice,
+                      stateRef.current.multiRoleFemaleEngine,
+                    ].join("#")
                     : ""
                 }
                 onChange={(event) => {
@@ -1683,9 +1460,9 @@ const TextToSpeech = () => {
                 value={
                   stateRef.current.multiRoleChildVoice
                     ? [
-                        stateRef.current.multiRoleChildVoice,
-                        stateRef.current.multiRoleChildEngine,
-                      ].join("#")
+                      stateRef.current.multiRoleChildVoice,
+                      stateRef.current.multiRoleChildEngine,
+                    ].join("#")
                     : ""
                 }
                 onChange={(event) => {

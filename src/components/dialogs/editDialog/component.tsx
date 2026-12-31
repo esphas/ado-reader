@@ -16,7 +16,7 @@ import {
   formatDateToDay,
   trimSpecialCharacters,
 } from "../../../utils/common";
-import { analyzeBookTitle } from "../../../utils/request/reader";
+import { analyzeBookTitle, getAssignedAI } from "../../../utils/request/selfHosted";
 
 export interface EditDialogState {
   isCheck: boolean;
@@ -36,7 +36,6 @@ declare var window: any;
 
 const EditDialog = () => {
   const currentBook = useAppStore((s) => s.book.currentBook);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const handleFetchBooks = useAppStore((s) => s.handleFetchBooks);
   const handleEditDialog = useAppStore((s) => s.handleEditDialog);
   const handleActionDialog = useAppStore((s) => s.handleActionDialog);
@@ -180,10 +179,10 @@ const EditDialog = () => {
   };
 
   const handleAnalyzeTitle = async () => {
-    if (!isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
+    if (!getAssignedAI("aiTitleModel")) {
+      toast(t("Please configure a title analysis model in Settings - AI"));
       handleSetting(true);
-      handleSettingMode("account");
+      handleSettingMode("ai");
       return;
     }
     if (stateRef.current.isAnalyzing) return;
@@ -194,12 +193,12 @@ const EditDialog = () => {
     setState((prev) => ({ ...prev, isAnalyzing: true }));
     try {
       const response = await analyzeBookTitle(title);
-      if (response && response.code === 200 && response.data?.name) {
+      if (response?.name) {
         if (nameRef.current) {
-          nameRef.current.value = response.data.name;
+          nameRef.current.value = response.name;
         }
-        if (authorRef.current && response.data.author) {
-          authorRef.current.value = response.data.author;
+        if (authorRef.current && response.author) {
+          authorRef.current.value = response.author;
         }
         toast.success(t("Title recognized successfully"));
       }
@@ -322,17 +321,10 @@ const EditDialog = () => {
             opacity: 0.8,
           }}
           onClick={() => {
-            if (!isAuthed) {
-              toast(t("Please upgrade to Pro to use this feature"));
-              handleSetting(true);
-              handleSettingMode("account");
-              return;
-            }
             setState((prev) => ({ ...prev, isMetadataDialogOpen: true }));
           }}
         >
           <Trans>Get metadata</Trans>
-          <span style={{ fontSize: "13px", color: "#f16464" }}> (Pro)</span>
         </div>
       </div>
 

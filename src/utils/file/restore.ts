@@ -1,3 +1,4 @@
+import { restoreSetting } from "../storage/restoreSettings";
 import { generateSyncRecord, getStorageLocation } from "../common";
 import { getCloudConfig, upgradeConfig, upgradeStorage } from "./common";
 import localforage from "localforage";
@@ -145,7 +146,7 @@ export const restoreFromBrowser = async (): Promise<
                 if (BACKUP_SKIP_CONFIG_KEYS.includes(key)) {
                   continue;
                 }
-                ConfigService.setItem(key, config[key]);
+                restoreSetting(key, config[key]);
               }
             } else if (entryName === "sync.json") {
               const text = await zip.file(fileName)!.async("string");
@@ -325,7 +326,7 @@ export const restoreFromSnapshot = async (fileName: string) => {
           if (BACKUP_SKIP_CONFIG_KEYS.includes(key)) {
             continue;
           }
-          ConfigService.setItem(key, config[key]);
+          restoreSetting(key, config[key]);
         }
       } catch (error) {
         console.error("restore config error:", error);
@@ -417,7 +418,7 @@ export const restoreFromfilePath = async (filePath: string) => {
           if (BACKUP_SKIP_CONFIG_KEYS.includes(key)) {
             continue;
           }
-          ConfigService.setItem(key, config[key]);
+          restoreSetting(key, config[key]);
         }
       } else if (entryName === "sync.json") {
         const text = new TextDecoder().decode(file.buffer);
@@ -483,7 +484,7 @@ export const unzipOldConfig = async (zipEntries: any) => {
         } else if (zipEntry.name === "pdfjs.history.json") {
           ConfigService.setItem("pdfjs.history", text);
         } else {
-          ConfigService.setItem(zipEntry.name.split(".")[0], text);
+          restoreSetting(zipEntry.name.split(".")[0], text);
         }
       }
     }

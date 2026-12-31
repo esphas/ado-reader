@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import "./metadataDialog.css";
@@ -8,10 +9,7 @@ import {
   MetadataResult,
   BookResultItem,
 } from "./types";
-import { useAppStore } from "../../../store/useAppStore";
-import toast from "react-hot-toast";
 import copy from "copy-text-to-clipboard";
-import { getBookMetadata } from "../../../utils/request/reader";
 import { formatDateToDay, sanitizeUnsafeHtml } from "../../../utils/common";
 
 const MetadataDialog = (
@@ -23,9 +21,6 @@ const MetadataDialog = (
     | "handleApplyMetadata"
   >
 ) => {
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
-  const handleSetting = useAppStore((s) => s.handleSetting);
-  const handleSettingMode = useAppStore((s) => s.handleSettingMode);
   const { t } = useTranslation();
   const [state, setState] = useState<Record<string, any>>({
     searchName: props.currentBookName || "",
@@ -45,49 +40,7 @@ const MetadataDialog = (
   }, []);
 
   const handleSearch = async () => {
-    const { searchName, searchAuthor } = state;
-    if (!searchName.trim()) {
-      toast(t("Please enter book name"));
-      return;
-    }
-
-    if (!isAuthed) {
-      toast(t("Please upgrade to Pro to use this feature"));
-      handleSetting(true);
-      handleSettingMode("account");
-      return;
-    }
-
-    updateState({
-      isLoading: true,
-      error: "",
-      results: [],
-      selectedId: null,
-    });
-
-    try {
-      const res = await getBookMetadata(searchName, searchAuthor);
-      if (res && res.code === 200 && res.data) {
-        const data = res.data as BookResultItem[];
-
-        updateState({ results: data, isLoading: false });
-      } else if (res && res.code === 200 && !res.data) {
-        updateState({
-          isLoading: false,
-          error: t("No metadata found"),
-        });
-      } else {
-        updateState({
-          isLoading: false,
-          error: t("Failed to fetch metadata"),
-        });
-      }
-    } catch {
-      updateState({
-        isLoading: false,
-        error: t("Failed to fetch metadata"),
-      });
-    }
+    updateState({ isLoading: false, error: t("TODO: Online metadata lookup is not available yet"), results: [] });
   };
 
   const handleSelect = (id: string) => {
@@ -130,7 +83,6 @@ const MetadataDialog = (
       <div className="metadata-dialog-container edit-dialog-container">
         <div className="metadata-dialog-title">
           <Trans>Get metadata</Trans>
-          <span style={{ fontSize: "13px", color: "#f16464" }}> (Pro)</span>
         </div>
 
         {/* Search inputs */}

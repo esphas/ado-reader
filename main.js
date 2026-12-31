@@ -21,6 +21,8 @@ const isDev = require("electron-is-dev");
 const Store = require("electron-store");
 const log = require("electron-log/main");
 const os = require("os");
+app.setName("Ado Reader");
+app.setPath("userData", path.join(app.getPath("appData"), "ado-reader"));
 const store = new Store();
 const fs = require("fs");
 const fsExtra = require("fs-extra");
@@ -31,7 +33,7 @@ const {
   normalizeFileData,
 } = require("./src/utils/main/fs-util");
 const yauzl = require("yauzl");
-const tarStream = require("tar-stream"); 
+const tarStream = require("tar-stream");
 const {
   normalizeArchiveEntryName,
   ensureEntryInside,
@@ -163,11 +165,10 @@ const readerFileAccess = createReaderFileAccess({
   isTrustedSender: (sender) =>
     Boolean(mainWin && sender === mainWin.webContents),
 });
-let chatWindow;
 let dbConnection = {};
 let syncUtilCache = {};
 let pickerUtilCache = {};
-let downloadRequest = null;
+
 
 const RESIZE_THROTTLE_MS = 300;
 
@@ -648,7 +649,7 @@ const createTray = () => {
   tray = new Tray(trayIcon);
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: "Open Koodo Reader",
+      label: "Open Ado Reader",
       click: () => {
         if (mainWin) {
           mainWin.show();
@@ -664,7 +665,7 @@ const createTray = () => {
       },
     },
   ]);
-  tray.setToolTip("Koodo Reader");
+  tray.setToolTip("Ado Reader");
   tray.setContextMenu(contextMenu);
   tray.on("click", () => {
     if (mainWin) {
@@ -981,16 +982,7 @@ const createMainWin = () => {
       stream.on("end", () => resolve(hash.digest("hex")));
     });
   });
-  ipcMain.handle("cancel-download-app", (event, arg) => {
-    // Implement cancellation logic here
-    // Note: In this example, we are not keeping a reference to the request,
-    // so we cannot actually abort it. This is a placeholder for demonstration.
-    if (downloadRequest) {
-      downloadRequest.abort();
-      downloadRequest = null;
-    }
-    event.returnValue = "cancelled";
-  });
+
   // Discord RPC handlers
   ipcMain.handle("discord-rpc-update", async (event, config) => {
     await setDiscordActivity(config);
@@ -998,84 +990,7 @@ const createMainWin = () => {
   ipcMain.handle("discord-rpc-clear", async (event) => {
     await clearDiscordActivity();
   });
-  ipcMain.handle("update-win-app", (event, config) => {
-    let fileName = `koodo-reader-installer.exe`;
-    let supportedArchs = ["x64", "ia32", "arm64"];
-    //get system arch
-    let arch = os.arch();
-    if (!supportedArchs.includes(arch)) {
-      return;
-    }
 
-    let url = `https://dl.koodoreader.com/v${config.version}/Koodo-Reader-${config.version}-${arch}.exe`;
-    const https = require("https");
-    const { spawn } = require("child_process");
-    const file = fs.createWriteStream(path.join(app.getPath("temp"), fileName));
-    downloadRequest = https.get(url, (res) => {
-      const totalSize = parseInt(res.headers["content-length"], 10);
-      let downloadedSize = 0;
-      res.on("data", (chunk) => {
-        downloadedSize += chunk.length;
-        const progress = ((downloadedSize / totalSize) * 100).toFixed(2);
-        const downloadedMB = (downloadedSize / 1024 / 1024).toFixed(2);
-        const totalMB = (totalSize / 1024 / 1024).toFixed(2);
-        if (!mainWin || mainWin.isDestroyed()) return;
-        mainWin.webContents.send("download-app-progress", {
-          progress,
-          downloadedMB,
-          totalMB,
-        });
-      });
-      // 取消下载或网络中断时，res 的 error 事件无人处理会让主进程崩溃
-      res.on("error", (err) => {
-        console.error("下载更新包失败:", err.message);
-        file.destroy();
-      });
-      file.on("error", (err) => {
-        console.error("写入更新包失败:", err.message);
-      });
-
-      res.pipe(file);
-      file.on("finish", () => {
-        console.info("\n下载完成！");
-        file.close();
-
-        let updateExePath = path.join(app.getPath("temp"), fileName);
-        if (!fs.existsSync(updateExePath)) {
-          console.error("更新包不存在:", updateExePath);
-          return;
-        }
-        // 验证文件可执行性
-        try {
-          fs.accessSync(updateExePath, fs.constants.X_OK);
-          console.info("更新包可执行性验证通过");
-        } catch (err) {
-          console.error("更新包不可执行:", err.message);
-          return;
-        }
-        try {
-          // 先退出应用，再启动安装程序，避免文件锁定导致覆盖安装失败
-          app.once("will-quit", () => {
-            const child = spawn(updateExePath, [], {
-              stdio: "ignore",
-              detached: true,
-              shell: true,
-              windowsHide: false,
-            });
-            child.unref();
-          });
-          app.quit();
-        } catch (err) {
-          console.error(`spawn 执行异常: ${err.message}`);
-        }
-      });
-    });
-    // 请求本身失败（断网、取消下载）时同样不能让 error 事件冒泡到主进程
-    downloadRequest.on("error", (err) => {
-      console.error("请求更新包失败:", err.message);
-      file.destroy();
-    });
-  });
   ipcMain.handle("open-book", (event, config) => {
     let { url, isMergeWord, isAutoFullscreen, isAutoMaximize, isPreventSleep } =
       config;
@@ -2011,6 +1926,9 @@ const createMainWin = () => {
     return "pong";
   });
   ipcMain.handle("set-system-title-bar", async (event, config) => {
+    if (!["yes", "no"].includes(config?.isUseSystemTitleBar)) {
+      throw new TypeError("Invalid system title bar setting");
+    }
     store.set("isUseSystemTitleBar", config.isUseSystemTitleBar);
     return "pong";
   });
@@ -2158,40 +2076,8 @@ const createMainWin = () => {
     }
   });
 
-  ipcMain.handle("new-chat", (event, config) => {
-    if (!chatWindow && mainWin) {
-      let bounds = mainWin.getBounds();
-      chatWindow = new BrowserWindow({
-        ...options,
-        width: 450,
-        height: bounds.height,
-        x: bounds.x + (bounds.width - 450),
-        y: bounds.y,
-        frame: true,
-        hasShadow: true,
-        transparent: false,
-        webPreferences: {
-          ...options.webPreferences,
-          nodeIntegration: false,
-          contextIsolation: true,
-          preload: path.join(__dirname, "chat-preload.js"),
-        },
-      });
-      chatWindow.loadURL(config.url);
-      chatWindow.on("close", (event) => {
-        chatWindow && chatWindow.destroy();
-        chatWindow = null;
-      });
-    } else if (chatWindow && !chatWindow.isDestroyed()) {
-      chatWindow.show();
-      chatWindow.focus();
-    }
-  });
-  ipcMain.on("chat-message", (event, msg) => {
-    if (mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send("chat-message", msg);
-    }
-  });
+
+
   ipcMain.handle("clear-all-data", async (event, config) => {
     try {
       if (fs.existsSync(path.join(dirPath, "tts"))) {
@@ -2522,11 +2408,6 @@ app.on("ready", async () => {
 });
 app.on("before-quit", () => {
   isQuitting = true;
-  // 退出时中止还在进行的更新包下载，避免响应回调继续访问已销毁的主窗口
-  if (downloadRequest) {
-    downloadRequest.destroy();
-    downloadRequest = null;
-  }
   customVoiceSandbox.dispose();
   destroyDiscordRPC();
 });
@@ -2539,38 +2420,17 @@ app.on("open-file", (e, pathToFile) => {
 });
 // Register protocol handler
 app.setAsDefaultProtocolClient("koodo-reader");
-const serializeArg = (arg) => {
-  if (arg === null) return "null";
-  if (arg === undefined) return "undefined";
-  if (typeof arg === "object") {
-    try {
-      return JSON.stringify(arg);
-    } catch {
-      return String(arg);
-    }
-  }
-  return String(arg);
-};
-const originalConsoleLog = console.log;
-console.log = function (...args) {
-  originalConsoleLog(...args); // 保留原日志
-  log.info(args.map(serializeArg).join(" ")); // 写入日志文件
-};
-const originalConsoleError = console.error;
-console.error = function (...args) {
-  originalConsoleError(...args); // 保留原错误日志
-  log.error(args.map(serializeArg).join(" ")); // 写入错误日志文件
-};
-const originalConsoleWarn = console.warn;
-console.warn = function (...args) {
-  originalConsoleWarn(...args); // 保留原警告日志
-  log.warn(args.map(serializeArg).join(" ")); // 写入警告日志文件
-};
-const originalConsoleInfo = console.info;
-console.info = function (...args) {
-  originalConsoleInfo(...args); // 保留原信息日志
-  log.info(args.map(serializeArg).join(" ")); // 写入信息日志文件
-};
+
+
+
+
+
+
+
+
+
+
+require("./src/utils/main/logging-util").installConsoleLogging(log, console, [process.stdout, process.stderr]);
 
 // Handle MacOS deep linking
 app.on("open-url", (event, url) => {
@@ -2607,13 +2467,8 @@ const handleCallback = (url) => {
     const noteKey = parsedUrl.searchParams.get("noteKey");
     const importUrl = parsedUrl.searchParams.get("importUrl");
 
-    if (code && mainWin) {
-      mainWin.webContents.send("oauth-callback", { code, state });
-    }
-    if (pickerData && mainWin) {
-      let config = JSON.parse(decodeURIComponent(pickerData));
-      mainWin.webContents.send("picker-finished", config);
-    }
+
+
     if (bookKey && mainWin) {
       if (mainWin.isMinimized()) mainWin.restore();
       mainWin.show();

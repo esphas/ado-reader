@@ -1,3 +1,5 @@
+import { handleClearToken } from "./utils/request/common";
+import { migrateRemovedServices } from "./utils/storage/serviceMigration";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./assets/styles/reset.css";
@@ -16,6 +18,8 @@ import { initExternalLinkGuard, migrateConfig } from "./utils/common";
 initTheme();
 initSystemFont();
 migrateConfig();
+migrateRemovedServices();
+void handleClearToken().catch(console.error);
 initExternalLinkGuard();
 applyCustomSystemCSS();
 applyAppBackgroundImage();

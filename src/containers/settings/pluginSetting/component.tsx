@@ -1,10 +1,9 @@
+import { FORK_HELP } from "../../../constants/fork";
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef, useState } from "react";
 import { Trans } from "react-i18next";
 import toast from "react-hot-toast";
 import {
-  getWebsiteLang,
-  getWebsiteUrl,
   handleContextMenu,
   openExternalUrl,
   vexComfirmAsync,
@@ -167,7 +166,7 @@ const SettingDialog = () => {
     mergeState({ availablePlugins: pluginList });
   };
   const getPluginTutorialUrl = () =>
-    getWebsiteUrl() + getWebsiteLang() + "/plugin";
+    FORK_HELP;
   const handleOpenAddNew = async (scrollToTop = false) => {
     if (window.electronAPI?.runtime?.windowsStore) {
       return;
@@ -398,6 +397,17 @@ const SettingDialog = () => {
                 }}
               >
                 <Trans>Cancel</Trans>
+              </div>
+              <div
+                className="voice-add-cancel"
+                style={{ marginRight: "10px" }}
+                onClick={() => {
+                  openExternalUrl(
+                    FORK_HELP
+                  );
+                }}
+              >
+                <Trans>Document</Trans>
               </div>
             </div>
           </div>
@@ -697,7 +707,7 @@ const SettingDialog = () => {
               }
             }}
           >
-            <Trans>How to custom plugin</Trans>
+            <Trans>Upstream plugin documentation</Trans>
           </span>
           <span
             style={{ marginLeft: "20px", fontWeight: "bold" }}

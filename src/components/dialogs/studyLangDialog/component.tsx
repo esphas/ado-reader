@@ -11,9 +11,11 @@ import {
 } from "../../../constants/dropdownList";
 import {
   detectLocalLanguage,
+  getFullTranslationTarget,
   resetNativeSelectGuard,
   shouldKeepSettingDialogOpen,
 } from "../../../utils/common";
+import { createFullTranslation } from "../../../utils/request/selfHosted";
 import SwitchRow from "../../readerSettings/switchRow";
 import { useAppStore } from "../../../store/useAppStore";
 
@@ -30,7 +32,6 @@ export interface StudyLangDialogState {
 const StudyLangDialog = () => {
   const currentBook = useAppStore((s) => s.book.currentBook);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const renderBookFunc = useAppStore((s) => s.book.renderBookFunc);
   const handleStudyLangDialog = useAppStore((s) => s.handleStudyLangDialog);
   const handleSetting = useAppStore((s) => s.handleSetting);
@@ -127,8 +128,8 @@ const StudyLangDialog = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook]);
 
-  const handleFullTranslationChange = (value: string) => {
-    mergeState({ fullTranslationModeValue: value });
+  const handleFullTranslationChange = async (value: string) => {
+
     if (value === "no" || value === "") {
       ConfigService.deleteListConfig(
         currentBook.key,
@@ -136,12 +137,12 @@ const StudyLangDialog = () => {
       );
       ConfigService.setReaderConfig("fullTranslationMode", "no");
     } else {
-      if (!isAuthed) {
-        mergeState({ fullTranslationModeValue: "no" });
-        toast(t("Please upgrade to Pro to use this feature"));
+      try {
+        await createFullTranslation(getFullTranslationTarget());
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
         handleSetting(true);
-        handleSettingMode("account");
-        ConfigService.setReaderConfig("fullTranslationMode", "no");
+        handleSettingMode("ai");
         return;
       }
       // 仅译文模式与生词释义互斥，开启仅译文时自动关闭生词释义
@@ -158,6 +159,7 @@ const StudyLangDialog = () => {
       );
       ConfigService.setReaderConfig("fullTranslationMode", value);
     }
+    mergeState({ fullTranslationModeValue: value });
     toast.success(t("Setup successful"));
     renderBookFunc();
   };
@@ -165,46 +167,9 @@ const StudyLangDialog = () => {
   const handleWordDefinitionToggle = async () => {
     const next = !stateRef.current.isWordDefinition;
     if (next) {
-      if (!isAuthed) {
-        toast(t("Please upgrade to Pro to use this feature"));
-        handleSetting(true);
-        handleSettingMode("account");
-        return;
-      }
-      if (ConfigService.getReaderConfig("isBionic") === "yes") {
-        toast.error(
-          t(
-            "Word definitions and fast reading mode cannot be enabled at the same time"
-          )
-        );
-        return;
-      }
-      const lang = await detectWordDefinitionLang();
-      if (lang === "ko") {
-        toast.error(
-          t(
-            "Unsupported language for word definition, currently only Chinese, Japanese and English are supported"
-          )
-        );
-        return;
-      }
-      // 仅译文模式与生词释义互斥，开启生词释义时自动关闭仅译文
-      if (stateRef.current.fullTranslationModeValue === "target") {
-        ConfigService.deleteListConfig(
-          currentBook.key,
-          "fullTranslationBooks"
-        );
-        ConfigService.setReaderConfig("fullTranslationMode", "no");
-        mergeState({ fullTranslationModeValue: "no" });
-      }
-      ConfigService.setListConfig(
-        currentBook.key,
-        "wordDefinitionBooks"
-      );
-      mergeState({
-        isWordDefinition: true,
-        wordDefinitionLang: lang,
-      });
+      // TODO: implement inline definitions using a self-hosted model.
+      toast(t("TODO: Inline word definitions are not available yet"));
+      return;
     } else {
       ConfigService.deleteListConfig(
         currentBook.key,
@@ -315,7 +280,7 @@ const StudyLangDialog = () => {
         <div className="setting-dialog-new-title scale-page-preset-row">
           <span>
             <Trans>Full text translation</Trans>
-            <span style={{ fontSize: "13px", color: "#f16464" }}> (Pro)</span>
+
           </span>
           <select
             className="lang-setting-dropdown"
@@ -372,10 +337,7 @@ const StudyLangDialog = () => {
           title={
             <>
               <Trans>Enable word definitions</Trans>
-              <span style={{ fontSize: "13px", color: "#f16464" }}>
-                {" "}
-                (Pro)
-              </span>
+
             </>
           }
           isEnabled={state.isWordDefinition}

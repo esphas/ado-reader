@@ -57,7 +57,6 @@ import {
 import * as Kookit from "../../assets/lib/kookit.min";
 import PopupRefer from "../../components/popups/popupRefer";
 import DatabaseService from "../../utils/storage/databaseService";
-import { getOcrResult, getOcrResultV2 } from "../../utils/request/reader";
 import { BookHelper } from "../../assets/lib/kookit.min";
 import { parseWithSystemOCR } from "../../utils/request/common";
 import { isElectron } from "react-device-detect";
@@ -112,7 +111,6 @@ const Viewer = (props: ViewerProps) => {
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
   const isOpenMenu = useAppStore((s) => s.viewArea.isOpenMenu);
-  const isAuthed = useAppStore((s) => s.manager.isAuthed);
   const readerMode = useAppStore((s) => s.reader.readerMode);
   const menuMode = useAppStore((s) => s.viewArea.menuMode);
   const scale = useAppStore((s) => s.reader.scale);
@@ -158,7 +156,6 @@ const Viewer = (props: ViewerProps) => {
     isSettingLocked,
     isDockedRight,
     isOpenMenu,
-    isAuthed,
     readerMode,
     menuMode,
     scale,
@@ -350,14 +347,16 @@ const Viewer = (props: ViewerProps) => {
     const isScannedBook = !!propsRef.current.currentBook?.description?.includes(
       "scanned"
     );
-    const ocrLangKey = isScannedBook ? "scannedOcrLang" : "textOcrLang";
-    const rawOcrEngine = getDefaultOcrEngine(propsRef.current.currentBook);
+    const configuredOcrEngine = getDefaultOcrEngine(propsRef.current.currentBook);
+    const rawOcrEngine = configuredOcrEngine.startsWith("official-")
+      ? (isScannedBook ? "paddle" : "system-ocr")
+      : configuredOcrEngine;
     let ocrEngine = rawOcrEngine;
     // 缓存 key 需要区分不同 OCR 插件，而渲染引擎统一用 "plugin-ocr"，两者分开维护
     let ocrCacheEngine = rawOcrEngine;
     let ocrLang = getDefaultOcrLang(rawOcrEngine, propsRef.current.currentBook);
     const serverRegion =
-      getServerRegion() === "china" && propsRef.current.isAuthed
+      getServerRegion() === "china"
         ? "china"
         : "global";
     let externalWorker: {
@@ -368,22 +367,19 @@ const Viewer = (props: ViewerProps) => {
           ? parseWithSystemOCR
           : rawOcrEngine === "tesseract" || rawOcrEngine === "paddle"
             ? getBuiltinEngineOcrWorker(
-                rawOcrEngine,
-                ocrLang,
-                serverRegion,
-                isElectron
-              ).recognize
-            : ConfigService.getReaderConfig(ocrLangKey) === "accurate"
-              ? getOcrResultV2
-              : getOcrResult,
+              rawOcrEngine,
+              ocrLang,
+              serverRegion,
+              isElectron
+            ).recognize
+            : parseWithSystemOCR,
     };
 
     const builtinOcr = getBuiltinOcr(rawOcrEngine);
     // 除内置插件外，自定义 OCR 插件的 key 也会出现在 OCR 引擎配置中
     const isOcrPluginEngine =
       Boolean(builtinOcr) ||
-      (rawOcrEngine !== "official-ai-ocr" &&
-        rawOcrEngine !== "system-ocr" &&
+      (rawOcrEngine !== "system-ocr" &&
         rawOcrEngine !== "tesseract" &&
         rawOcrEngine !== "paddle");
     if (isOcrPluginEngine) {
@@ -430,14 +426,12 @@ const Viewer = (props: ViewerProps) => {
               ? parseWithSystemOCR
               : ocrEngine === "tesseract" || ocrEngine === "paddle"
                 ? getBuiltinEngineOcrWorker(
-                    ocrEngine,
-                    ocrLang,
-                    serverRegion,
-                    isElectron
-                  ).recognize
-                : ConfigService.getReaderConfig(ocrLangKey) === "accurate"
-                  ? getOcrResultV2
-                  : getOcrResult,
+                  ocrEngine,
+                  ocrLang,
+                  serverRegion,
+                  isElectron
+                ).recognize
+                : parseWithSystemOCR,
         };
       }
     }
@@ -478,13 +472,13 @@ const Viewer = (props: ViewerProps) => {
         fullTranslationMode:
           ConfigService.getAllListConfig("fullTranslationBooks").includes(
             propsRef.current.currentBook.key
-          ) && propsRef.current.isAuthed
+          )
             ? ConfigService.getReaderConfig("fullTranslationMode")
             : "no",
         textOrientation: ConfigService.getReaderConfig("textOrientation"),
         isDarkMode:
           ConfigService.getReaderConfig("backgroundColor") ===
-          "rgba(44,47,49,1)"
+            "rgba(44,47,49,1)"
             ? "yes"
             : "no",
         backgroundColor: ConfigService.getReaderConfig("backgroundColor"),
@@ -522,7 +516,7 @@ const Viewer = (props: ViewerProps) => {
         ),
         readingRulerBackgroundOpacity: parseFloat(
           ConfigService.getReaderConfig("readingRulerBackgroundOpacity") ||
-            "0.6"
+          "0.6"
         ),
         pageGap: ConfigService.getReaderConfig("pageGap"),
         isEnableKoReaderSync:
@@ -553,7 +547,7 @@ const Viewer = (props: ViewerProps) => {
           BRUSH_COLORS[0],
         brushWidth: parseFloat(
           ConfigService.getReaderConfig("annotationBrushWidth") ||
-            BRUSH_WIDTHS[1] + ""
+          BRUSH_WIDTHS[1] + ""
         ),
         annotationStyle:
           ConfigService.getReaderConfig("annotationStyle") || "brush",
@@ -562,7 +556,7 @@ const Viewer = (props: ViewerProps) => {
           HIGHLIGHTER_COLORS[0],
         highlighterWidth: parseFloat(
           ConfigService.getReaderConfig("annotationHighlighterWidth") ||
-            HIGHLIGHTER_WIDTHS[1] + ""
+          HIGHLIGHTER_WIDTHS[1] + ""
         ),
         highlighterOpacity: parseFloat(
           ConfigService.getReaderConfig("annotationHighlighterOpacity") || "0.4"
@@ -575,13 +569,13 @@ const Viewer = (props: ViewerProps) => {
           BRUSH_COLORS[0],
         shapeWidth: parseFloat(
           ConfigService.getReaderConfig("annotationShapeWidth") ||
-            BRUSH_WIDTHS[1] + ""
+          BRUSH_WIDTHS[1] + ""
         ),
         lineStyle:
           ConfigService.getReaderConfig("annotationLineStyle") || "solid",
         eraserWidth: parseFloat(
           ConfigService.getReaderConfig("annotationEraserWidth") ||
-            ERASER_WIDTH_DEFAULT + ""
+          ERASER_WIDTH_DEFAULT + ""
         ),
         quickErase:
           ConfigService.getReaderConfig("annotationQuickErase") || "no",
@@ -746,7 +740,7 @@ const Viewer = (props: ViewerProps) => {
       let chapter =
         bookLocation.chapterTitle ||
         (propsRef.current.htmlBook &&
-        propsRef.current.htmlBook.flattenChapters[0]
+          propsRef.current.htmlBook.flattenChapters[0]
           ? ""
           : "Unknown chapter");
       let chapterDocIndex = 0;
@@ -756,14 +750,14 @@ const Viewer = (props: ViewerProps) => {
         chapterDocIndex =
           bookLocation.chapterTitle && propsRef.current.htmlBook
             ? _.findLastIndex(
-                propsRef.current.htmlBook.flattenChapters.map((item) => {
-                  item.label = item.label.trim();
-                  return item;
-                }),
-                {
-                  label: bookLocation.chapterTitle.trim(),
-                }
-              )
+              propsRef.current.htmlBook.flattenChapters.map((item) => {
+                item.label = item.label.trim();
+                return item;
+              }),
+              {
+                label: bookLocation.chapterTitle.trim(),
+              }
+            )
             : 0;
       }
       propsRef.current.handleCurrentChapter(chapter);
@@ -829,7 +823,7 @@ const Viewer = (props: ViewerProps) => {
   };
   const handleBindGesture = () => {
     let docs = getIframeDoc(propsRef.current.currentBook);
-    for (let i = 0; i < docs.length; i++) {
+    for (let i = 0;i < docs.length;i++) {
       let doc = docs[i];
       if (!doc || gestureBoundDocs.has(doc)) continue;
       gestureBoundDocs.add(doc);
@@ -1035,12 +1029,12 @@ const Viewer = (props: ViewerProps) => {
         />
       ) : null}
       {htmlBook &&
-      (isDockedRight ||
-        (isOpenMenu &&
-          (menuMode === "dict" ||
-            menuMode === "trans" ||
-            menuMode === "assistant" ||
-            menuMode === "note"))) ? (
+        (isDockedRight ||
+          (isOpenMenu &&
+            (menuMode === "dict" ||
+              menuMode === "trans" ||
+              menuMode === "assistant" ||
+              menuMode === "note"))) ? (
         <PopupBox
           {...({
             rendition: htmlBook.rendition,
@@ -1063,7 +1057,7 @@ const Viewer = (props: ViewerProps) => {
       <div
         className={
           readerMode === "scroll" &&
-          !isReadingAidMode(currentBook.format, currentBook.key)
+            !isReadingAidMode(currentBook.format, currentBook.key)
             ? "html-viewer-page scrolling-html-viewer-page"
             : "html-viewer-page"
         }
@@ -1071,28 +1065,28 @@ const Viewer = (props: ViewerProps) => {
         style={
           readerMode === "scroll" && document.body.clientWidth >= 570
             ? {
-                // marginLeft: this.state.pageOffset,
-                // marginRight: this.state.pageOffset,
-                paddingLeft: "0px",
-                paddingRight: "0px",
-                left: state.pageOffset,
-                width: state.pageWidth,
-              }
+              // marginLeft: this.state.pageOffset,
+              // marginRight: this.state.pageOffset,
+              paddingLeft: "0px",
+              paddingRight: "0px",
+              left: state.pageOffset,
+              width: state.pageWidth,
+            }
             : {
-                left: state.pageOffset,
-                width: state.pageWidth,
-              }
+              left: state.pageOffset,
+              width: state.pageWidth,
+            }
         }
       ></div>
       <PageWidget />
       {(isHideBackground && !readerBackgroundImage) ||
-      textOrientation === "vertical" ||
-      isShowPageBorder ||
-      ((isParagraphMode || isReadingRuler || isSpeedReading) &&
-        !isReadingRawPDF(currentBook)) ||
-      isMergeWord ? null : currentBook.key ? (
-        <Background />
-      ) : null}
+        textOrientation === "vertical" ||
+        isShowPageBorder ||
+        ((isParagraphMode || isReadingRuler || isSpeedReading) &&
+          !isReadingRawPDF(currentBook)) ||
+        isMergeWord ? null : currentBook.key ? (
+          <Background />
+        ) : null}
     </>
   );
 };

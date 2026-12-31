@@ -13,13 +13,9 @@ import {
   CollectionUtil,
 } from "../assets/lib/kookit-extra-browser.min";
 import DatabaseService from "../utils/storage/databaseService";
-import {
-  fetchUserInfo,
-  getUserRequest,
-  resetUserRequest,
-} from "../utils/request/user";
-import { resetReaderRequest } from "../utils/request/reader";
-import { resetThirdpartyRequest } from "../utils/request/thirdparty";
+
+
+
 import { officialDictList, officialTranList } from "../constants/settingList";
 import BookUtil from "../utils/file/bookUtil";
 import ConfigUtil from "../utils/file/configUtil";
@@ -28,7 +24,7 @@ import TokenService from "../utils/storage/tokenService";
 import { resolveStoredPlugin } from "../utils/plugins/records";
 import { NATURAL_VOICE_SAPI_ADAPTER_PLUGIN_KEY } from "../utils/plugins/catalog";
 import type { PluginConfig, PluginVoice } from "../utils/plugins/types";
-import { handleExitApp } from "../utils/request/common";
+
 import { HighlightValue } from "../utils/common";
 import { getCollectionPercentageNumber } from "../utils/reader/bookConfigCache";
 import toast from "react-hot-toast";
@@ -82,18 +78,13 @@ const initialManager = {
   isSearch: false,
   isShowPopupNote: false,
   isAboutOpen: false,
-  isAuthed: false,
-  userInfo: null as any,
   userConfig: null as any,
   isSettingOpen: false,
   viewMode: "card",
   isSortDisplay: false,
   isShowLoading: false,
-  isNewWarning: false,
   isDetailDialog: false,
   isLoadMore: false,
-  isShowNew: false,
-  isShowSupport: false,
   bookSortCode: { sort: 1, order: 2 },
   noteSortCode: { sort: 1, order: 2 },
   isSelectBook: false,
@@ -117,7 +108,7 @@ const initialBook = {
   currentBook: {} as BookModel,
   renderBookFunc: (() => {}) as () => void,
   importBookFunc: (() => {}) as unknown as (file: any) => Promise<void>,
-  cloudSyncFunc: (() => {}) as unknown as (userInfo?: any) => Promise<void>,
+  cloudSyncFunc: (() => {}) as unknown as () => Promise<void>,
 };
 
 const initialReader = {
@@ -203,7 +194,6 @@ const initialBackupPage = {
   isOpenPopupOptionDialog: false,
   popupOptionUpdateIndex: 0,
   dataSourceList: [] as string[],
-  loginOptionList: [] as { email: string; provider: string }[],
   defaultSyncOption: "",
 };
 
@@ -234,7 +224,6 @@ export type AppActionName =
   | "handleAddDialog"
   | "handleAnnotationDialog"
   | "handleAssistReadDialog"
-  | "handleAuthed"
   | "handleAutoImportDialog"
   | "handleAutoReading"
   | "handleBackgroundColor"
@@ -260,18 +249,15 @@ export type AppActionName =
   | "handleDissolveDialog"
   | "handleDockedRight"
   | "handleEditDialog"
-  | "handleFetchAuthed"
   | "handleFetchBookSortCode"
   | "handleFetchBookmarks"
   | "handleFetchBooks"
   | "handleFetchDataSourceList"
   | "handleFetchDefaultSyncOption"
-  | "handleFetchLoginOptionList"
   | "handleFetchNoteSortCode"
   | "handleFetchNotes"
   | "handleFetchPercentage"
   | "handleFetchPlugins"
-  | "handleFetchUserInfo"
   | "handleFetchViewMode"
   | "handleFitPage"
   | "handleHideBackground"
@@ -286,14 +272,12 @@ export type AppActionName =
   | "handleLoadMore"
   | "handleLoadingDialog"
   | "handleLocalFileDialog"
-  | "handleLoginOptionList"
   | "handleMargin"
   | "handleMenuMode"
   | "handleMergeWord"
   | "handleMode"
   | "handleNavLock"
-  | "handleNewDialog"
-  | "handleNewWarning"
+
   | "handleNoteKey"
   | "handleNoteSortCode"
   | "handleNotes"
@@ -330,7 +314,6 @@ export type AppActionName =
   | "handleShowBookmark"
   | "handleShowBorder"
   | "handleShowPopupNote"
-  | "handleShowSupport"
   | "handleSortDisplay"
   | "handleSortShelfDialog"
   | "handleSpeechAutoStart"
@@ -340,7 +323,6 @@ export type AppActionName =
   | "handleStudyLangDialog"
   | "handleTextOrientation"
   | "handleTokenDialog"
-  | "handleUserInfo"
   | "handleViewMode";
 
 export type AppState = stateType & {
@@ -383,7 +365,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     handleSearch: (isSearch: boolean) => setManager({ isSearch }),
     handleRefreshBookCover: (key: string) =>
       setManager({ refreshBookKey: key }),
-    handleUserInfo: (userInfo: any) => setManager({ userInfo }),
     handleDetailDialog: (isDetailDialog: boolean) =>
       setManager({ isDetailDialog }),
     handleSetting: (isSettingOpen: boolean) => setManager({ isSettingOpen }),
@@ -399,15 +380,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       setManager({ isSortDisplay }),
     handleLoadingDialog: (isShowLoading: boolean) =>
       setManager({ isShowLoading }),
-    handleNewDialog: (isShowNew: boolean) => setManager({ isShowNew }),
     handleSelectBook: (isSelectBook: boolean) => setManager({ isSelectBook }),
     handleSelectedBooks: (selectedBooks: string[]) =>
       setManager({ selectedBooks }),
-    handleNewWarning: (isNewWarning: boolean) => setManager({ isNewWarning }),
-    handleShowSupport: (isShowSupport: boolean) =>
-      setManager({ isShowSupport }),
     handleLoadMore: (isLoadMore: boolean) => setManager({ isLoadMore }),
-    handleAuthed: (isAuthed: boolean) => setManager({ isAuthed }),
     handleBookSortCode: (bookSortCode: { sort: number; order: number }) =>
       setManager({ bookSortCode }),
     handleNoteSortCode: (noteSortCode: { sort: number; order: number }) =>
@@ -583,59 +559,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         deletedBookKeys.map((key) => ({ key })) as BookModel[]
       );
     },
-    handleFetchUserInfo: async () => {
-      let response = await fetchUserInfo();
-      let userInfo: any = null;
-      if (response.code === 200) {
-        userInfo = response.data;
-        ConfigService.setReaderConfig(
-          "isEnableKoodoSync",
-          userInfo.is_enable_koodo_sync || "no"
-        );
-        if (
-          userInfo.is_enable_koodo_sync === "yes" &&
-          userInfo.default_sync_option &&
-          userInfo.default_sync_token
-        ) {
-          if (
-            ConfigService.getItem("defaultSyncOption") ===
-            userInfo.default_sync_option
-          ) {
-            let encryptedToken = await TokenService.getToken(
-              userInfo.default_sync_option + "_token"
-            );
-            if (encryptedToken !== userInfo.default_sync_token) {
-              await TokenService.setToken(
-                userInfo.default_sync_option + "_token",
-                userInfo.default_sync_token
-              );
-            }
-          }
-        }
-      }
-      if (
-        userInfo &&
-        userInfo.valid_until < parseInt(new Date().getTime() / 1000 + "")
-      ) {
-        get().handleShowSupport(true);
-      }
-      if (userInfo && userInfo.valid_until && userInfo.token_valid_until) {
-        if (
-          userInfo.valid_until > 0 &&
-          userInfo.token_valid_until > 0 &&
-          userInfo.valid_until > userInfo.token_valid_until
-        ) {
-          let userRequest = await getUserRequest();
-          await userRequest.refreshUserToken();
-          resetReaderRequest();
-          resetUserRequest();
-          resetThirdpartyRequest();
-        }
-      }
-
-      get().handleUserInfo(userInfo);
-      return userInfo;
-    },
     handleFetchPlugins: async () => {
       DatabaseService.getAllRecords("plugins").then(async (pluginList) => {
         try {
@@ -663,7 +586,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             pluginList.map((plugin) => resolveStoredPlugin(plugin))
           );
           pluginList = resolvedPlugins.filter((plugin): plugin is PluginModel =>
-            Boolean(plugin)
+            Boolean(plugin) && !plugin!.key.startsWith("official-")
           );
 
           await DictUtil.ensureMigrated();
@@ -760,123 +683,6 @@ export const useAppStore = create<AppState>()((set, get) => {
               pluginList.push(assistPlugin);
             }
           }
-          if (ConfigService.getReaderConfig("isDisableAI") !== "yes") {
-            let dictPlugin = new PluginModel(
-              "official-ai-dict-plugin",
-              "dictionary",
-              "Official Dictionary",
-              "dict",
-              "1.0.0",
-              "",
-              {},
-              officialDictList,
-              [],
-              "",
-              ""
-            );
-            pluginList.push(dictPlugin);
-            let transPlugin = new PluginModel(
-              "official-ai-trans-plugin",
-              "translation",
-              "Official Translation",
-              "translation",
-              "1.0.0",
-              "",
-              {},
-              officialTranList,
-              [],
-              "",
-              ""
-            );
-            pluginList.push(transPlugin);
-            let sumPlugin = new PluginModel(
-              "official-ai-assistant-plugin",
-              "assistant",
-              "Official Assistant",
-              "assistant",
-              "1.0.0",
-              "",
-              {},
-              officialTranList,
-              [],
-              "",
-              ""
-            );
-            pluginList.push(sumPlugin);
-          }
-          const isAuthed = (await TokenService.getToken("is_authed")) === "yes";
-          if (ConfigService.getReaderConfig("isDisableAI") !== "yes") {
-            const voiceQuotaRank = (provider: string, name: string) => {
-              if (KookitConfig.SelfHostedVoiceList.includes(name)) return 0;
-              if (KookitConfig.LimitedFreeVoiceList.includes(name)) return 1;
-              if (provider === "HeyGen") return 3;
-              if (provider === "Azure") return 4;
-              return 2;
-            };
-            // 排序：免费 -> 限免 -> 普通(1倍) -> HeyGen(5倍) -> Azure(15倍)
-            let sortedVoiceList = [
-              ...KookitConfig.OfficialVoiceList.map((item) => {
-                const isSelfHosted = KookitConfig.SelfHostedVoiceList.includes(
-                  item.name
-                );
-                return {
-                  ...item,
-                  provider: "Kokoro",
-                  isFree: isSelfHosted && isAuthed,
-                  isLimitedFree:
-                    !isSelfHosted &&
-                    KookitConfig.LimitedFreeVoiceList.includes(item.name) &&
-                    isAuthed,
-                };
-              }),
-              ...KookitConfig.AzureTTSVoiceList.map((item) => {
-                const isSelfHosted = KookitConfig.SelfHostedVoiceList.includes(
-                  item.name
-                );
-                return {
-                  ...item,
-                  provider: "Azure",
-                  isFree: isSelfHosted && isAuthed,
-                  isLimitedFree:
-                    !isSelfHosted &&
-                    KookitConfig.LimitedFreeVoiceList.includes(item.name) &&
-                    isAuthed,
-                };
-              }),
-              ...KookitConfig.HeyGenVoiceList.map((item) => {
-                return {
-                  ...item,
-                  provider: "HeyGen",
-                  isFree: false,
-                  isLimitedFree: false,
-                };
-              }),
-            ].sort(
-              (a, b) =>
-                voiceQuotaRank(a.provider, a.name) -
-                voiceQuotaRank(b.provider, b.name)
-            );
-            let voicePlugin = new PluginModel(
-              "official-ai-voice-plugin",
-              "voice",
-              "Official Voice",
-              "speaker",
-              "1.0.0",
-              "",
-              {},
-              {},
-              sortedVoiceList.map((item: any) => {
-                return {
-                  ...item,
-                  plugin: "official-ai-voice-plugin",
-                  config: {},
-                };
-              }),
-              "",
-              ""
-            );
-            pluginList.push(voicePlugin);
-          }
           get().handlePlugins(pluginList);
           const sapiPlugin = pluginList.find(
             (item) => item.key === NATURAL_VOICE_SAPI_ADAPTER_PLUGIN_KEY
@@ -911,16 +717,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
       });
     },
-    handleFetchAuthed: () => {
-      try {
-        TokenService.getToken("is_authed").then((value) => {
-          let isAuthed = value === "yes";
-          get().handleAuthed(isAuthed);
-        });
-      } catch (error) {
-        console.error(error);
-      }
-    },
     handleFetchBookSortCode: () => {
       get().handleBookSortCode(
         parseSortCode(ConfigService.getReaderConfig("bookSortCode"))
@@ -949,7 +745,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       setBook({ renderBookFunc }),
     handleImportBookFunc: (importBookFunc: () => void) =>
       setBook({ importBookFunc: importBookFunc as any }),
-    handleCloudSyncFunc: (cloudSyncFunc: (userInfo?: any) => Promise<void>) =>
+    handleCloudSyncFunc: (cloudSyncFunc: () => Promise<void>) =>
       setBook({ cloudSyncFunc }),
     handleActionDialog: (mode: boolean) =>
       setBook({ isOpenActionDialog: mode }),
@@ -1098,25 +894,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       setBackupPage({ isOpenTokenDialog: mode }),
     handleDataSourceList: (dataSource: any) =>
       setBackupPage({ dataSourceList: dataSource }),
-    handleLoginOptionList: (loginOptionList: any) =>
-      setBackupPage({ loginOptionList }),
     handleDefaultSyncOption: (option: string) =>
       setBackupPage({ defaultSyncOption: option }),
     handleFetchDataSourceList: () => {
       let dataSourceList =
         ConfigService.getAllListConfig("dataSourceList") || [];
       get().handleDataSourceList(dataSourceList);
-    },
-    handleFetchLoginOptionList: async () => {
-      let loginOptionList: { email: string; provider: string }[] = [];
-      let userRequest = await getUserRequest();
-      let response = await userRequest.getLoginsV2();
-      if (response.code === 200) {
-        loginOptionList = response.data;
-      } else if (response.code === 401) {
-        handleExitApp();
-      }
-      get().handleLoginOptionList(loginOptionList);
     },
     handleFetchDefaultSyncOption: () => {
       let defaultSyncOption = ConfigService.getItem("defaultSyncOption") || "";

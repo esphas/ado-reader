@@ -1,14 +1,12 @@
+import { FORK_HELP } from "../../../constants/fork";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { Trans } from "react-i18next";
 import {
   clearAllData,
-  confirmBrowserExtensionAsync,
   generateSyncRecord,
   getStorageLocation,
-  getWebsiteLang,
-  getWebsiteUrl,
   reloadManager,
   vexComfirmAsync,
   vexOpenAsync,
@@ -199,11 +197,6 @@ const DataSetting = () => {
       return;
     }
 
-    if (!isElectron) {
-      if (!(await confirmBrowserExtensionAsync())) {
-        return;
-      }
-    }
 
     const savedConfig =
       ConfigService.getObjectConfig(
@@ -239,7 +232,7 @@ const DataSetting = () => {
       },
       "",
       labels,
-      getWebsiteUrl() + getWebsiteLang() + "/add-thirdparty"
+      FORK_HELP
     );
 
     if (!result) {
@@ -306,11 +299,6 @@ const DataSetting = () => {
     const currentlyEnabled = stateRef.current[item.propName];
 
     if (!currentlyEnabled && item.requiresAuth) {
-      if (!isElectron) {
-        if (!(await confirmBrowserExtensionAsync())) {
-          return;
-        }
-      }
 
       // Special case: Markdown sync uses a folder picker in Electron
       if (item.propName === "isEnableMarkdownSync" && isElectron) {
@@ -355,7 +343,7 @@ const DataSetting = () => {
         defaultValues,
         "",
         labelsMap,
-        getWebsiteUrl() + getWebsiteLang() + "/add-thirdparty"
+        FORK_HELP
       );
 
       if (!result) {

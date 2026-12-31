@@ -459,12 +459,6 @@ export interface OcrEngineOption {
 export const ocrEngineList: OcrEngineOption[] = [
   { label: "Please select", value: "", lang: "" },
   {
-    label: "Official OCR",
-    value: "official-ai-ocr",
-    lang: "general",
-    isPro: true,
-  },
-  {
     label: "System OCR",
     value: "system-ocr",
     lang: "auto",

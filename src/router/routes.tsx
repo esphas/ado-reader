@@ -12,4 +12,3 @@ export const routes = [
   { path: "favorite", component: BookList },
   { path: "trash", component: DeletedBookList },
 ];
-
