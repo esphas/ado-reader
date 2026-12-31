@@ -266,8 +266,10 @@ describe("dictionary helper functions", () => {
     expect(multi[1].data.toString("utf8")).toBe("definition");
   });
 
+  const dictPath = (name: string) => path.resolve("dicts", name);
+
   it("recognizes dictzip dictionary files", () => {
-    const file = _internal.classifyFile("C:\\dicts\\My Dict.dict.dz");
+    const file = _internal.classifyFile(dictPath("My Dict.dict.dz"));
     expect(file.isDictZip).toBe(true);
     expect(file.stem).toBe("my dict");
     expect(file.extension).toBe("dz");
@@ -275,10 +277,10 @@ describe("dictionary helper functions", () => {
 
   it("groups StarDict companion files under one stem", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.ifo",
-      "C:\\dicts\\demo.idx",
-      "C:\\dicts\\demo.dict.dz",
-      "C:\\dicts\\demo.syn",
+      dictPath("demo.ifo"),
+      dictPath("demo.idx"),
+      dictPath("demo.dict.dz"),
+      dictPath("demo.syn"),
     ]);
     expect(orphans).toHaveLength(0);
     expect(bundles).toHaveLength(1);
@@ -287,7 +289,7 @@ describe("dictionary helper functions", () => {
   });
 
   it("recognizes a gzipped StarDict index", () => {
-    const file = _internal.classifyFile("C:\\dicts\\demo.idx.gz");
+    const file = _internal.classifyFile(dictPath("demo.idx.gz"));
     expect(file.isIdxGzip).toBe(true);
     expect(file.stem).toBe("demo");
     expect(file.extension).toBe("gz");
@@ -295,9 +297,9 @@ describe("dictionary helper functions", () => {
 
   it("groups a StarDict bundle whose index is gzipped", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.ifo",
-      "C:\\dicts\\demo.idx.gz",
-      "C:\\dicts\\demo.dict.dz",
+      dictPath("demo.ifo"),
+      dictPath("demo.idx.gz"),
+      dictPath("demo.dict.dz"),
     ]);
     expect(orphans).toHaveLength(0);
     expect(bundles).toHaveLength(1);
@@ -308,8 +310,8 @@ describe("dictionary helper functions", () => {
 
   it("pairs an mdd whose name only differs by spaces and punctuation", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\牛津高阶英汉双解 第7版.mdx",
-      "C:\\dicts\\牛津高阶英汉双解+第7版.mdd",
+      dictPath("牛津高阶英汉双解 第7版.mdx"),
+      dictPath("牛津高阶英汉双解+第7版.mdd"),
     ]);
     expect(orphans).toHaveLength(0);
     expect(bundles).toHaveLength(1);
@@ -320,8 +322,8 @@ describe("dictionary helper functions", () => {
 
   it("keeps an mdd that matches no mdx as an orphan", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\牛津高阶英汉双解.mdx",
-      "C:\\dicts\\柯林斯高阶.mdd",
+      dictPath("牛津高阶英汉双解.mdx"),
+      dictPath("柯林斯高阶.mdd"),
     ]);
     expect(bundles).toHaveLength(1);
     expect(bundles[0].mdd).toHaveLength(0);
@@ -332,8 +334,8 @@ describe("dictionary helper functions", () => {
 
   it("does not pair an mdd that only extends the stem with alphanumerics", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.mdx",
-      "C:\\dicts\\demo2.mdd",
+      dictPath("demo.mdx"),
+      dictPath("demo2.mdd"),
     ]);
     expect(bundles[0].mdd).toHaveLength(0);
     expect(orphans.map((file: any) => file.name)).toEqual(["demo2.mdd"]);
@@ -341,10 +343,10 @@ describe("dictionary helper functions", () => {
 
   it("pairs numbered mdd companions with the mdx", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.mdx",
-      "C:\\dicts\\demo.mdd",
-      "C:\\dicts\\demo.1.mdd",
-      "C:\\dicts\\demo.2.mdd",
+      dictPath("demo.mdx"),
+      dictPath("demo.mdd"),
+      dictPath("demo.1.mdd"),
+      dictPath("demo.2.mdd"),
     ]);
     expect(orphans).toHaveLength(0);
     expect(bundles).toHaveLength(1);
@@ -357,8 +359,8 @@ describe("dictionary helper functions", () => {
 
   it("pairs an mdd separated from the stem by a delimiter", () => {
     const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.mdx",
-      "C:\\dicts\\demo_audio.mdd",
+      dictPath("demo.mdx"),
+      dictPath("demo_audio.mdd"),
     ]);
     expect(orphans).toHaveLength(0);
     expect(bundles[0].mdd.map((file: any) => file.name)).toEqual([
