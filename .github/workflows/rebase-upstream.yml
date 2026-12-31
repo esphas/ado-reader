@@ -1,0 +1,147 @@
+name: Rebase Ado on Koodo
+
+on:
+  schedule:
+    - cron: '17 20 * * 0' # Monday 04:17 in China
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate without updating dev
+        type: boolean
+        default: true
+      probe_copilot:
+        description: Test Copilot with one synthetic conflict (uses AI credits)
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: ado-upstream-dev
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/koodo-reader/koodo-reader.git
+
+jobs:
+  rebase:
+    if: github.repository == 'esphas/ado-reader' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      copilot-requests: write
+    outputs:
+      target: ${{ steps.fetch.outputs.target }}
+      candidate: ${{ steps.replay.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: fetch
+        run: |
+          git fetch --no-tags "$UPSTREAM" refs/heads/dev
+          target=$(git rev-parse FETCH_HEAD)
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$target" HEAD; then
+            echo 'new=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install the pinned Copilot CLI outside the checkout
+        if: steps.fetch.outputs.new == 'true' || inputs.probe_copilot
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --prefix ./cli --ignore-scripts --no-fund --no-audit @github/copilot@1.0.129
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - id: replay
+        name: Rebase and check Ado invariants
+        env:
+          TARGET: ${{ steps.fetch.outputs.target }}
+          PROBE: ${{ inputs.probe_copilot }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          flags=(--copilot)
+          if [[ "$PROBE" == true ]]; then flags+=(--probe); fi
+          python3 -I scripts/rebase_upstream.py "$TARGET" "${flags[@]}"
+          candidate=$(git rev-parse HEAD)
+          echo "Old dev: $GITHUB_SHA; upstream: $TARGET; result: $candidate" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$candidate" != "$GITHUB_SHA" ]]; then
+            git bundle create "$RUNNER_TEMP/ado.bundle" HEAD "^$GITHUB_SHA"
+            echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.replay.outputs.candidate != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ado-rebase-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ado.bundle
+          retention-days: 7
+          if-no-files-found: error
+
+  verify:
+    needs: rebase
+    if: needs.rebase.outputs.candidate != '' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: needs.rebase.outputs.candidate != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ado-rebase-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - if: needs.rebase.outputs.candidate != ''
+        env:
+          CANDIDATE: ${{ needs.rebase.outputs.candidate }}
+        run: |
+          git fetch --no-tags "$RUNNER_TEMP/ado.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          git switch --detach "$CANDIDATE"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: python3 -B scripts/test_rebase_upstream.py
+      - run: yarn install --frozen-lockfile
+      - run: yarn typecheck
+      - run: xvfb-run -a yarn test
+      - run: yarn build
+      - run: xvfb-run -a yarn playwright test e2e/fork.spec.ts
+
+  publish:
+    needs: [rebase, verify]
+    if: needs.rebase.outputs.candidate != '' && (github.event_name == 'schedule' || !inputs.dry_run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Only the trusted original revision is checked out in the write-capable job.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ado-rebase-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Back up the old tip and replace dev atomically
+        env:
+          CANDIDATE: ${{ needs.rebase.outputs.candidate }}
+          TARGET: ${{ needs.rebase.outputs.target }}
+        run: |
+          git fetch --no-tags "$RUNNER_TEMP/ado.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          test "$(git ls-remote "$UPSTREAM" refs/heads/dev | cut -f1)" = "$TARGET"
+          git merge-base --is-ancestor "$TARGET" "$CANDIDATE"
+          git diff --exit-code --name-only "$GITHUB_SHA" "$CANDIDATE" -- .github/workflows scripts/rebase_upstream.py
+          backup="refs/tags/backup/dev-${GITHUB_SHA:0:12}"
+          git push --atomic --force-with-lease="refs/heads/dev:$GITHUB_SHA" origin \
+            "$GITHUB_SHA:$backup" "$CANDIDATE:refs/heads/dev"
+          echo "Published $CANDIDATE; pre-rebase backup: $backup" >> "$GITHUB_STEP_SUMMARY"

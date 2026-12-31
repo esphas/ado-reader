@@ -1,11 +1,30 @@
 # 上游同步记录
 
+## 2026-12-31 起：定期 rebase
+
+[Rebase Ado on Koodo](https://github.com/esphas/ado-reader/actions/workflows/rebase-upstream.yml) 每周一北京时间 04:17 检查 `koodo-reader/koodo-reader:dev`，不是 `master` 或最新发行标签。GitHub 可能延迟执行。源仓库和目标仓库分别固定，只有 `esphas/ado-reader:dev` 可以运行。
+
+- **手动试跑**：在 Actions 里选择 Run workflow，保留 `dry_run`（默认开启）。上游没更新也会验证当前 `dev`；定时任务遇到相同基线则跳过构建。取消勾选才会写回。`probe_copilot` 额外用一段虚构冲突验证 Copilot 授权，消耗一次模型调用。
+- **基线**：2026-12-03 的文件级同步没有建立祖先关系。首次以旧 `dev` `a7b4885ba` 相对 `ca0b18cfe` 的完整差异重建 Ado 补丁，重放到 `1b7b29b69`（上游 2.5.2）。旧历史保存在 `backup/dev-before-rebase-20261231`，已有发行标签不动。后续以首个补丁的 `Ado-Stack-Root:` 标记定位其父提交，逐个重放后续提交。**请保留此标记、使用线性提交，不要点 Sync fork 合并上游。** 上游重写已同步历史或 Ado 出现合并提交时停止，不猜测新基线。
+- **解冲突**：优先用 Git；保留 Ado README、工作流和已移除的官方入口；对语言包、应用清单做逐键三方合并。上游版本改变时生成 `<上游版本>-ado.1`，不创建发行标签。仅剩余普通源码冲突才调用 Copilot CLI。每个文件最多一次，最多 8 个文件，每次限制 30 AI credits。只接受冲突块替换文本，不让模型执行命令或编辑仓库。默认使用 GitHub Actions 内置令牌；若账号不支持，可用仅有 **Copilot Requests** 权限的细粒度令牌设置 Actions secret `COPILOT_GITHUB_TOKEN`。不要赋予它代码写权限。
+- **写回**：独立只读作业验证候选的应用身份、账号和官方入口、受保护的工作流及测试、类型、Vitest、构建、离线 Electron 回归。写入作业不执行候选代码。验证通过且两端未变时，用原子推送同时创建 `backup/dev-<旧 SHA 前 12 位>` 轻量标签和替换 `dev`；`--force-with-lease` 锁定触发时的完整 SHA。备份标签不会触发发行。任何步骤失败都不更新 `dev`，查看 Actions 日志，按需手工处理并重跑。重复运行请选 **Re-run all jobs**。
+
+本地调试（只在**干净的临时克隆**中执行，完成后为分离 HEAD，不会推送）：
+
+```sh
+git fetch --no-tags https://github.com/koodo-reader/koodo-reader.git refs/heads/dev
+python3 -B scripts/rebase_upstream.py FETCH_HEAD
+python3 -B scripts/test_rebase_upstream.py
+```
+
+默认仅尝试规则解冲突。若需 AI，先安装 Copilot CLI 并在环境中设置 `COPILOT_GITHUB_TOKEN`，再加 `--copilot`。遇到未解决冲突时可手工修复、`git add` 对应文件、`git rebase --continue`，或 `git rebase --abort`。本地开发分支在远端 rebase 后会分叉；先保存未推送改动，再把自己的提交重放到 `origin/dev`，不要直接合并两段历史。
+
 ## 2026-12-03
 
 - fork 起点：`a161c082`（原 `dev`，工作区干净）。
 - 同步目标：Koodo Reader `dev`，`ca0b18cfe49bf35a30c041083015728af548a493`。
 - 上游历史被重写；原分叉提交 `1fd0cc7f` 对应新历史中的 `a0fe87142a37691b557acb313a7403db65b55fd0`。两者仅差阅读引擎产物 `src/assets/lib/kookit.min.js`。以此对应点计算三方文件合并，避免将几千条旧提交重复合入。
-- 工作分支：`codex/sync-upstream-2026-12-03`，集成目标为 `dev`，发行标签为 `v2.4.9-ado.1`。本次采用文件级三方同步，不引入上游重写后的祖先链；后续同步须结合本记录中的目标提交，不能直接依赖旧 merge-base。
+- 工作分支：`codex/sync-upstream-2026-12-03`，集成目标为 `dev`，发行标签为 `v2.4.9-ado.1`。本次采用文件级三方同步，不引入上游重写后的祖先链；该问题已在 2026-12-31 重新建立基线时处理。
 
 采用上游 Vite、Vitest、React 19、Zustand 和函数组件；更新 Electron、阅读引擎、新格式支持、词典及字体处理、阅读和窗口修复。版本为 `2.4.9-ado.1`。
 
